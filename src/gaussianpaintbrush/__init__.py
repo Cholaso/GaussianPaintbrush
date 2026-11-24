@@ -1,2 +1,5 @@
 def main() -> None:
-    print("Hello from gaussianpaintbrush!")
+    """Launch the desktop application, importing visualization only when needed."""
+    from .app import main as run
+
+    run()

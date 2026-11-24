@@ -1,7 +1,7 @@
 [project]
 name = "gaussianpaintbrush"
 version = "0.1.0"
-description = "Add your description here"
+description = "Surface mesh interaction and numerical foundations for surface-aligned Gaussians"
 readme = "README.md"
 authors = [
     { name = "Cholaso", email = "cholaso.nd@gmail.com" }
@@ -24,3 +24,6 @@ build-backend = "uv_build"
 dev = [
     "pytest>=9.2.0",
 ]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

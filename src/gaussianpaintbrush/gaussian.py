@@ -1,0 +1,53 @@
+"""Basic immutable Gaussian record; generation/rendering are later milestones."""
+
+from dataclasses import dataclass
+
+import numpy as np
+
+from .geometry import FloatArray, finite_array, gaussian_covariance
+
+
+@dataclass(frozen=True, eq=False)
+class Gaussian:
+    centre: FloatArray
+    orientation: FloatArray
+    su: float
+    sv: float
+    epsilon: float
+    colour: tuple[float, float, float]
+    peak_opacity: float
+    triangle_index: int
+    barycentric: FloatArray
+    reference_normal: FloatArray
+
+    def __post_init__(self) -> None:
+        gaussian_covariance(self.orientation, self.su, self.sv, self.epsilon)
+        if self.epsilon >= min(self.su, self.sv):
+            raise ValueError("Normal thickness must be smaller than tangent scales.")
+        if not isinstance(self.triangle_index, (int, np.integer)) or self.triangle_index < 0:
+            raise ValueError("Triangle index must be a nonnegative integer.")
+        colour = finite_array(self.colour, (3,))
+        if np.any((colour < 0) | (colour > 1)):
+            raise ValueError("RGB colour components must lie in [0, 1].")
+        object.__setattr__(self, "colour", tuple(float(c) for c in colour))
+        if not np.isfinite(self.peak_opacity) or not 0 <= self.peak_opacity <= 1:
+            raise ValueError("Peak opacity must lie in [0, 1].")
+        # Copy arrays so subsequent changes to constructor inputs cannot change
+        # a sample. Covariance is derived, never stored as mutable redundant data.
+        for name, shape in (
+            ("centre", (3,)), ("orientation", (3, 3)),
+            ("barycentric", (3,)), ("reference_normal", (3,)),
+        ):
+            array = finite_array(getattr(self, name), shape).copy()
+            array.setflags(write=False)
+            object.__setattr__(self, name, array)
+        if not np.isclose(self.barycentric.sum(), 1, atol=1e-10, rtol=0):
+            raise ValueError("Barycentric weights must sum to one.")
+        if np.any(self.barycentric < -1e-7) or np.any(self.barycentric > 1 + 1e-7):
+            raise ValueError("Barycentric weights must describe a point inside a triangle.")
+        if not np.isclose(np.linalg.norm(self.reference_normal), 1, atol=1e-10, rtol=0):
+            raise ValueError("Reference normal must have unit length.")
+
+    @property
+    def covariance(self) -> FloatArray:
+        return gaussian_covariance(self.orientation, self.su, self.sv, self.epsilon)
