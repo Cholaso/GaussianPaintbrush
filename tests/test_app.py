@@ -122,3 +122,62 @@ def test_camera_pan_and_zoom_events(application):
     distance_before = app.plotter.camera.distance
     interactor.interactor.MouseWheelForwardEvent()
     assert app.plotter.camera.distance < distance_before
+
+
+def test_placement_gesture_count_and_clear(application):
+    app = application
+    iren = app.plotter.iren
+    iren._mouse_left_button_press(240, 180)
+    iren._mouse_move(240, 180)
+    assert len(app.gaussians) == 0
+    iren._mouse_left_button_release()
+    assert len(app.gaussians) == 1
+    first = app.gaussians[0]
+    iren._mouse_left_button_click(240, 180)
+    second = app.gaussians[1]
+    assert_allclose(second.centre, first.centre)
+    assert second.triangle_index == first.triangle_index
+    actor = app.gaussian_renderer.actor
+    assert not actor.pickable
+    iren._mouse_left_button_click(1, 1)
+    iren._mouse_left_button_press(240, 180)
+    iren._mouse_move(280, 180)
+    iren._mouse_left_button_release()
+    app.pick_at_cursor()
+    assert len(app.gaussians) == 2
+    assert app.plotter.actors["gaussian-count"].GetText(1) == "Gaussians: 2"
+    app.clear_gaussians()
+    assert not app.gaussians
+    assert "gaussians" not in app.plotter.actors
+    assert app.plotter.actors["gaussian-count"].GetText(1) == "Gaussians: 0"
+
+
+def test_place_on_hidden_surface_and_switch_mesh(application, tmp_path):
+    app = application
+    first = app.place(240, 180)
+    actor = app.gaussian_renderer.actor
+    app.toggle_mesh()
+    assert not app.picker.actor.visibility and actor.visibility
+    second = app.place(240, 180)
+    assert_allclose(first.centre, second.centre)
+    assert app.gaussian_renderer.actor is actor
+    assert not app.picker.actor.visibility
+    assert not app.import_mesh(tmp_path / "missing.obj")
+    assert app.gaussians == [first, second]
+    assert app.gaussian_renderer.actor is actor
+    app.select_procedural("torus")
+    assert app.picker.actor.visibility
+    assert not app.gaussians and "gaussians" not in app.plotter.actors
+    # Aim at the torus tube, away from its central hole.
+    app.plotter.camera_position = [(1, 0, 5), (1, 0, 0), (0, 1, 0)]
+    app.plotter.render()
+    assert app.place(240, 180) is not None
+
+
+@pytest.mark.parametrize("extent", [0.001, 40])
+def test_brush_size_tracks_mesh_extent(application, extent):
+    plane = pv.Plane(i_size=extent, j_size=extent)
+    application.set_surface(SurfaceMesh(plane), "Plane")
+    sample = application.place(240, 180)
+    assert_allclose([sample.su, sample.sv, sample.epsilon],
+                    extent * np.sqrt(2) * 0.025 * np.array([1, 1, 0.05]))

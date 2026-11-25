@@ -1,10 +1,15 @@
-"""Basic immutable Gaussian record; generation/rendering are later milestones."""
+"""Immutable surface samples and their numerical Gaussian parameters."""
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import numpy as np
+from numpy.typing import ArrayLike
 
-from .geometry import FloatArray, finite_array, gaussian_covariance
+from .geometry import FloatArray, finite_array, gaussian_covariance, local_frame
+
+if TYPE_CHECKING:
+    from .mesh import SurfaceHit
 
 
 @dataclass(frozen=True, eq=False)
@@ -19,6 +24,23 @@ class Gaussian:
     triangle_index: int
     barycentric: FloatArray
     reference_normal: FloatArray
+
+    @classmethod
+    def from_hit(cls, hit: "SurfaceHit", brush_size: float) -> "Gaussian":
+        """Construct a flattened Gaussian at a validated surface intersection."""
+        return cls(
+            centre=hit.position, orientation=local_frame(hit.normal),
+            su=brush_size, sv=brush_size, epsilon=0.05 * brush_size,
+            colour=(1.0, 0.27, 0.06), peak_opacity=0.85,
+            triangle_index=hit.triangle_index, barycentric=hit.barycentric,
+            reference_normal=hit.normal,
+        )
+
+    def tangent_opacity(self, qu: ArrayLike, qv: ArrayLike) -> FloatArray:
+        """Sample peak-scaled opacity at tangent coordinates in mesh units."""
+        u = np.asarray(qu, dtype=np.float64) / self.su
+        v = np.asarray(qv, dtype=np.float64) / self.sv
+        return self.peak_opacity * np.exp(-0.5 * (u**2 + v**2))
 
     def __post_init__(self) -> None:
         gaussian_covariance(self.orientation, self.su, self.sv, self.epsilon)

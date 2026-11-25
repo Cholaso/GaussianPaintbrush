@@ -1,4 +1,4 @@
-"""Phase 1 desktop mesh inspector. No painting or Gaussian rendering yet."""
+"""Desktop mesh inspector and single-click Gaussian placement."""
 
 import argparse
 from pathlib import Path
@@ -6,32 +6,39 @@ from pathlib import Path
 import numpy as np
 import pyvista as pv
 
+from .gaussian import Gaussian
 from .mesh import SurfaceHit, SurfaceMesh, SurfacePicker, load_mesh, procedural_mesh
+from .renderer import GaussianRenderer
 
 
 class Application:
     def __init__(self, *, off_screen: bool = False):
         self.plotter = pv.Plotter(
-            title="Surface-Aligned Gaussian Paintbrush - Mesh Inspector",
+            title="Surface-Aligned Gaussian Paintbrush",
             off_screen=off_screen, window_size=(1100, 800),
         )
         self.plotter.set_background("#24313d")
         self.surface: SurfaceMesh
         self.picker: SurfacePicker
+        self.gaussians: list[Gaussian] = []
+        self.gaussian_renderer = GaussianRenderer(self.plotter)
         self.last_hit: SurfaceHit | None = None
         self._press_position: tuple[int, int] | None = None
         self._dragged = False
         self.plotter.add_text(
-            "Click: inspect surface | Left drag: rotate | Middle drag: pan\n"
-            "Wheel / right drag: zoom | P: pick at cursor | R: reset camera\n"
-            "S: sphere | T: torus | O: open mesh | C: clear markers | Q: quit",
-            position="upper_left", font_size=10, name="controls",
+            "Click to place | P to inspect | C to clear markers\n"
+            "X to clear Gaussians | M to hide/show mesh\n"
+            "Left drag rotates | Middle drag pans | Wheel / right drag zooms\n"
+            "R resets camera | S sphere | T torus | O open mesh | Q quit",
+            position="upper_left", font_size=10, color="white", shadow=True, name="controls",
         )
         self.plotter.add_axes()
         self.plotter.add_key_event("s", lambda: self.select_procedural("sphere"))
         self.plotter.add_key_event("t", lambda: self.select_procedural("torus"))
         self.plotter.add_key_event("o", self.open_mesh)
         self.plotter.add_key_event("c", self.clear_markers)
+        self.plotter.add_key_event("x", self.clear_gaussians)
+        self.plotter.add_key_event("m", self.toggle_mesh)
         self.plotter.add_key_event("p", self.pick_at_cursor)
         # PyVista routes release observers through its interactor style because
         # VTK camera interaction otherwise swallows button-release events.
@@ -44,11 +51,14 @@ class Application:
         self.select_procedural("sphere")
 
     def status(self, message: str) -> None:
-        self.plotter.add_text(message, position="lower_left", font_size=10, name="status")
+        self.plotter.add_text(message, position="lower_left", font_size=10,
+                              color="white", shadow=True, name="status")
 
     def set_surface(self, surface: SurfaceMesh, label: str) -> None:
         self.clear_markers()
+        self.clear_gaussians()
         self.surface = surface
+        self.brush_size = 0.025 * surface.data.length
         # No actor transforms: picked VTK coordinates and numerical coordinates
         # share the exact same prepared triangle dataset.
         actor = self.plotter.add_mesh(
@@ -57,7 +67,7 @@ class Application:
         )
         self.picker = SurfacePicker(surface, actor)
         self._press_position = None
-        self.status(f"{label}: {surface.data.n_cells} triangles. Click to inspect.")
+        self.status(f"{label} ({surface.data.n_cells} triangles). Click to place.")
         self.plotter.reset_camera()
 
     def select_procedural(self, name: str) -> None:
@@ -105,6 +115,40 @@ class Application:
         self.last_hit = None
         self.status("Selection cleared.")
 
+    def _update_count(self) -> None:
+        self.plotter.add_text(
+            f"Gaussians: {len(self.gaussians)}", position="lower_right",
+            font_size=10, color="white", shadow=True, name="gaussian-count",
+        )
+
+    def clear_gaussians(self) -> None:
+        self.gaussian_renderer.clear()
+        self.gaussians.clear()
+        self._update_count()
+        self.status("Gaussians cleared.")
+        self.plotter.render()
+
+    def toggle_mesh(self) -> None:
+        actor = self.picker.actor
+        actor.visibility = not actor.visibility
+        self.plotter.render()
+
+    def place(self, x: float, y: float) -> Gaussian | None:
+        hit = self.picker.pick(x, y, self.plotter.renderer)
+        self.clear_markers()
+        if hit is None:
+            self.status("No surface hit.")
+            self.plotter.render()
+            return None
+        sample = Gaussian.from_hit(hit, self.brush_size)
+        self.gaussian_renderer.add(sample)
+        self.gaussians.append(sample)
+        self.last_hit = hit
+        self._update_count()
+        self.status(f"Placed on triangle {hit.triangle_index}. Press P to inspect.")
+        self.plotter.render()
+        return sample
+
     def inspect(self, x: float, y: float) -> SurfaceHit | None:
         hit = self.picker.pick(x, y, self.plotter.renderer)
         self.clear_markers()
@@ -151,14 +195,14 @@ class Application:
         should_pick = not self._dragged
         self._press_position = None
         if should_pick:
-            self.pick_at_cursor()
+            self.place(*self.plotter.iren.get_event_position())
 
     def show(self) -> None:
         self.plotter.show()
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Inspect triangle meshes and surface normals.")
+    parser = argparse.ArgumentParser(description="Place surface-aligned Gaussians on a mesh.")
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--mesh", type=Path, help="Local polygonal surface mesh file")
     source.add_argument("--shape", choices=("sphere", "torus"), default="sphere")

@@ -1,8 +1,8 @@
 # Surface-Aligned Gaussian Paintbrush
 
-COMP 5115 Geometry Processing. This desktop demonstration will let a user paint
-flattened Gaussian primitives onto a known triangle mesh, with tangent frames
-derived from interpolated surface normals.
+COMP 5115 Geometry Processing. Click a triangle mesh to place a flattened
+Gaussian. Rotate the camera or hide the mesh to see how each patch follows
+the local tangent plane.
 
 The geometric motivation comes from Guédon and Lepetit's **SuGaR** (CVPR 2024)
 and Huang et al.'s **2D Gaussian Splatting** (SIGGRAPH 2024). This project isolates
@@ -11,8 +11,8 @@ photographs, train a model, or reproduce either paper's rendering pipeline.
 
 ## Current milestone
 
-Implemented: Phase 1 and the numerical foundations for Phase 2, as requested in
-[Section 11 of the specification](SPECIFICATION.md#11-current-implementation-task).
+Phase 2 adds single-click placement and Gaussian-opacity rendering to the
+Phase 1 mesh inspector.
 
 - Desktop PyVista/VTK mesh viewer with a procedural sphere on launch.
 - Procedural torus selection and local surface mesh import.
@@ -23,11 +23,10 @@ Implemented: Phase 1 and the numerical foundations for Phase 2, as requested in
 - Red position marker and green normal arrow; both are excluded from picking.
 - Independent NumPy functions for barycentric coordinates, face normals, normal
   interpolation, right-handed local frames, and Gaussian covariance.
-- A basic Gaussian record containing centre, orientation, scales, RGB colour,
-  peak opacity, triangle association, barycentric weights, and reference normal.
+- Persistent surface-aligned samples with a live count, clear-all control,
+  and mesh visibility toggle. A successful mesh change starts a fresh collection.
+- One VTK actor renders all Gaussian patches with per-vertex RGBA.
 - Deterministic numerical tests and offscreen VTK integration tests.
-
-Gaussian placement and rendering are not implemented at this milestone.
 
 ## Environment and installation
 
@@ -82,8 +81,8 @@ and multiblock scenes are rejected because this application expects a surface.
 
 | Input | Action |
 | --- | --- |
-| Left click on mesh | Inspect the nearest triangle under the cursor |
-| Left click on empty space | Clear the selection and report no hit |
+| Left click on mesh | Place one Gaussian at the nearest intersection |
+| Left click on empty space | Clear the selection and keep existing Gaussians |
 | Left drag | Rotate camera |
 | Middle drag | Pan camera |
 | Mouse wheel or right drag | Zoom camera |
@@ -93,17 +92,24 @@ and multiblock scenes are rejected because this application expects a surface.
 | `t` | Select procedural torus |
 | `o` | Open local surface mesh using a native Tk file dialog |
 | `c` | Clear debugging markers |
+| `x` | Clear all Gaussians |
+| `m` | Hide or show the mesh, including its triangle edges |
 | `q` | Close the window (PyVista control) |
 
 Click detection allows four pixels of movement. A larger movement at any point
 in a left-button gesture makes it a camera drag, even if the cursor returns to
-its starting position. Hovering alone does not select anything. Selection
-replaces the previous markers; it does not accumulate painted samples.
+its starting position. Placement happens on button release. Holding still or
+dragging the camera leaves the count unchanged. Use `p` to inspect a point
+without painting, including its position marker and normal arrow. Both picking
+gestures work over existing patches and with the mesh hidden. The picker can
+temporarily access the hidden surface actor during its synchronous pick,
+before the next frame is drawn.
 
 The file dialog uses Python's standard-library tkinter, when available. If the
 Python installation lacks Tk/Tcl support, use `--mesh PATH`. Invalid imports
 report an error in the viewer and preserve the current mesh. A failed import
-at launch leaves the default sphere available. Mesh changes clear selections.
+at launch leaves the default sphere available. Mesh changes clear selections
+and paint, and show the new mesh.
 
 ## Numerical conventions
 
@@ -131,15 +137,40 @@ Its columns are `R = [u, v, n]`, with `R.T @ R = I` and `det(R) = +1`.
 Covariance is derived as `R @ diag(su**2, sv**2, epsilon**2) @ R.T`.
 The function validates a proper rotation, positive finite scales, and numerical
 positive definiteness. The Gaussian record additionally requires a thinner
-normal scale than either tangent scale. For initial Phase 2 placement, use
-`su = sv = brush_size` and `epsilon = 0.05 * brush_size`, as specified.
+normal scale than either tangent scale. Placement sets `su = sv = brush_size`,
+where the brush size is 2.5% of the active mesh's bounding-box diagonal.
+The normal standard deviation is `epsilon = 0.05 * brush_size`.
 Gaussian arrays are copied and marked read-only, and covariance is computed
 on demand, avoiding independently mutable redundant covariance data.
+
+## Gaussian rendering
+
+Each hit supplies the exact centre, triangle ID, barycentric weights, and
+reference normal. The renderer maps a shared 25 × 25 grid through the stored
+tangent axes. Its vertices span ±3 standard deviations along each axis,
+with four intervals per standard deviation and a vertex at the centre.
+The default orange colour has a peak opacity of 0.85. Each vertex receives
+8-bit RGBA with alpha sampled from
+`peak_opacity * exp(-0.5 * ((qu/su)**2 + (qv/sv)**2))`. VTK interpolates
+these values across unlit polygons. Orbiting changes their apparent width.
+
+Only the drawn vertices receive an offset of `0.02 * min(su, sv)` along the
+normal to reduce z-fighting. The stored centre stays at the intersection.
+The opaque mesh writes depth and occludes patches behind it. Visible patches
+use VTK's translucent polygon pass for blending, including overlapping clicks.
+All patches share one non-pickable actor. Inserting a sample appends its mesh
+to the batch, copying the current geometry on each insertion.
+
+The patch is planar. Its 3D covariance retains the normal thickness, while
+its drawing has zero thickness and becomes edge-on at grazing angles.
+Curved surfaces can cut through the patch or leave part of it above the mesh,
+especially around the torus's inner rim. The finite grid, 8-bit alpha and
+standard VTK blending approximate the opacity field and its composition.
 
 ## Test
 
 ```powershell
-uv run pytest -q
+uv run pytest
 ```
 
 To run only the numerical foundation, without importing PyVista or VTK:
@@ -148,44 +179,45 @@ To run only the numerical foundation, without importing PyVista or VTK:
 uv run pytest -q tests/test_geometry.py tests/test_gaussian.py
 ```
 
-The complete suite also tests procedural surfaces, triangulation, imported
-files, invalid inputs, normal fallback, and offscreen rendering/picking. Camera
-changes and synthetic VTK click, drag, pan, and wheel events exercise the
-integration. Offscreen tests require a working VTK graphics context even though
-they do not open an interactive window.
-
-Development verification used Python 3.12.9, uv 0.13.9, NumPy 2.5.5,
-PyVista 0.49.3, VTK 9.7.2, and pytest 9.2.0 on Windows. The final automated run
-passed all **106 tests in 4.08 seconds**. Dependency synchronization and both
-command-line entry points also succeeded. No rendering performance measurements
-were made.
+The complete suite covers mesh import, hit validation, Gaussian construction,
+covariance, mesh-relative size, patch orientation, opacity and collection
+lifecycle. Synthetic VTK events exercise click, drag, pan, and zoom. A
+framebuffer test measures the painted intensity profile, overlap, foreshortening
+and occlusion against a known background. These tests require a working VTK
+graphics context. On Windows with Python 3.12.9, the Phase 1 baseline passed
+106 tests and the Phase 2 suite passed 117. The native module entry point also
+opened and closed a viewer window. Offscreen images of both procedural meshes
+showed accumulated orange patches with the surface visible and hidden.
 
 ### Manual verification still required
 
 Automated offscreen tests do not certify an interactive desktop session. Run
 the application and verify:
 
-1. The sphere, controls, position marker, and normal arrow look correct.
-2. Physical mouse rotation, pan, zoom, reset, click picking, and empty-space
-   clicks work, including after camera movement and on the torus.
-3. The `o` file dialog opens, cancellation is harmless, and a chosen mesh loads.
-4. Keyboard controls and display scaling behave correctly on the target desktop.
+1. Place a few overlapping samples on the sphere. Check that each physical
+   click adds one, dragging rotates, and the soft spots stay attached as you orbit.
+2. Hide the mesh with `m`, place another sample, restore the mesh, and check
+   the count. Use `p` to inspect the local normal and `x` to clear the paint.
+3. Switch to the torus with `t`. Place samples on the inner rim and orbit
+   slowly to inspect clipping and depth flicker on the target graphics driver.
 
 ## Repository structure
 
 - [src/gaussianpaintbrush/__init__.py](src/gaussianpaintbrush/__init__.py): console entry point.
 - [src/gaussianpaintbrush/__main__.py](src/gaussianpaintbrush/__main__.py): module entry point.
 - [src/gaussianpaintbrush/geometry.py](src/gaussianpaintbrush/geometry.py): NumPy-only geometry.
-- [src/gaussianpaintbrush/gaussian.py](src/gaussianpaintbrush/gaussian.py): basic Gaussian data model.
+- [src/gaussianpaintbrush/gaussian.py](src/gaussianpaintbrush/gaussian.py): Gaussian records, placement from hits, and tangent opacity.
+- [src/gaussianpaintbrush/renderer.py](src/gaussianpaintbrush/renderer.py): world-space patch construction and batched VTK rendering.
 - [src/gaussianpaintbrush/mesh.py](src/gaussianpaintbrush/mesh.py): mesh preparation, import, hit validation, and VTK picking.
-- [src/gaussianpaintbrush/app.py](src/gaussianpaintbrush/app.py): viewer, controls, and debugging markers.
+- [src/gaussianpaintbrush/app.py](src/gaussianpaintbrush/app.py): viewer, placement collection, controls, and debugging markers.
 - [tests/](tests/): numerical, mesh, and offscreen application tests.
 - [SPECIFICATION.md](SPECIFICATION.md): mathematical requirements and milestone scope.
 - [AGENTS.md](AGENTS.md): repository development instructions.
 
 ## Limitations and remaining phases
 
-- This is a mesh inspector and numerical foundation, not a finished paintbrush.
+- Phase 2 supports individual clicks. Insertion and rendering performance for
+  large sample counts have yet to be measured.
 - Imported normals are smoothed across shared vertices. Sharp-edge handling,
   mesh repair, and guaranteed outward orientation for arbitrary open or
   nonmanifold meshes are not provided. Normals follow consistently processed
@@ -196,12 +228,7 @@ the application and verify:
 - Desktop appearance, physical input, and file-dialog behavior need the manual
   checks above. Linux has not been tested.
 
-**Next milestone, Phase 2:** single-click Gaussian creation from validated hits,
-surface-oriented patches with spatially varying Gaussian opacity, and alignment
-verification. A uniform transparent sphere or disk will not count as Gaussian
-rendering.
-
-**Phase 3:** continuous strokes, spatial sampling, brush parameters, representation
+**Next milestone, Phase 3:** continuous strokes, spatial sampling, brush parameters, representation
 switching, and controlled fixed-orientation comparison.
 
 **Phase 4:** controlled visual comparisons, alignment statistics, reproducible

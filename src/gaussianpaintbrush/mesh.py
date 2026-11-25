@@ -126,7 +126,7 @@ class SurfacePicker:
         self.actor = actor
         self.picker = vtkCellPicker()
         self.picker.SetTolerance(1e-6)
-        # Debug markers and any future Gaussian actors cannot intercept picks.
+        # Only the underlying surface can intercept a pick.
         self.picker.PickFromListOn()
         self.picker.InitializePickList()
         self.picker.AddPickList(actor)
@@ -134,7 +134,17 @@ class SurfacePicker:
     def pick(self, x: float, y: float, renderer: pv.Renderer) -> SurfaceHit | None:
         if not np.all(np.isfinite([x, y])):
             return None
-        if not self.picker.Pick(float(x), float(y), 0, renderer):
+        # vtkCellPicker skips hidden props. Expose the mesh only during the
+        # synchronous CPU pick; no frame is drawn with this temporary state.
+        visible = self.actor.visibility
+        try:
+            if not visible:
+                self.actor.visibility = True
+            picked = self.picker.Pick(float(x), float(y), 0, renderer)
+        finally:
+            if not visible:
+                self.actor.visibility = False
+        if not picked:
             return None
         if self.picker.GetActor() != self.actor:
             return None

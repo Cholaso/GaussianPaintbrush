@@ -55,3 +55,16 @@ def test_gaussian_copies_and_protects_inputs():
 def test_invalid_gaussian_rejected(changes):
     with pytest.raises(ValueError):
         sample(**changes)
+
+
+def test_tangent_opacity_in_world_units():
+    gaussian = sample(su=0.1, sv=0.25)
+    radius = np.arange(4)
+    expected = gaussian.peak_opacity * np.array([1, 0.60653066, 0.13533528, 0.01110900])
+    for sign in (-1, 1):
+        for qu, qv in [(sign * radius * gaussian.su, 0), (0, sign * radius * gaussian.sv)]:
+            alpha = gaussian.tangent_opacity(qu, qv)
+            assert_allclose(alpha, expected, atol=1e-8)
+            assert np.all(np.diff(alpha) < 0)
+    assert_allclose(gaussian.tangent_opacity(gaussian.su, -gaussian.sv),
+                    gaussian.peak_opacity * np.exp(-1))
