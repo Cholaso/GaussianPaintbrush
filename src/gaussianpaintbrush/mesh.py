@@ -7,6 +7,7 @@ import numpy as np
 import pyvista as pv
 from numpy.typing import ArrayLike, NDArray
 from vtkmodules.vtkRenderingCore import vtkCellPicker
+from vtkmodules.vtkCommonDataModel import vtkStaticCellLocator
 
 from .geometry import (
     FloatArray, barycentric_coordinates, face_normal, finite_array, interpolate_normal,
@@ -36,6 +37,9 @@ class SurfaceMesh:
         surface = data.triangulate(pass_verts=False, pass_lines=False, inplace=False)
         if surface.n_cells == 0 or not surface.is_all_triangles:
             raise ValueError("Mesh contains no triangle surface.")
+        # Keep static prepared coordinates in float64 so repeated stroke picks
+        # do not convert the entire vertex array from float32 for each hit.
+        surface.points = np.asarray(surface.points, dtype=np.float64)
         triangles = surface.faces.reshape(-1, 4)[:, 1:]
         # Reject invalid surfaces before sending them to normal computation.
         # The scale-relative check also works on tiny meshes.
@@ -62,6 +66,19 @@ class SurfaceMesh:
         # them uses the face-normal fallback instead of returning invalid data.
         normals[~valid] = 0
         self.data.point_data["Normals"] = normals
+        # Cache connected regions once; a stroke must not bridge separate shells.
+        parent = np.arange(self.data.n_points)
+
+        def root(index):
+            while parent[index] != index:
+                parent[index] = parent[parent[index]]
+                index = parent[index]
+            return index
+
+        for a, b, c in self.triangles:
+            parent[root(b)] = root(a)
+            parent[root(c)] = root(a)
+        self.triangle_regions = np.array([root(t[0]) for t in self.triangles])
 
     @property
     def vertices(self) -> FloatArray:
@@ -130,6 +147,10 @@ class SurfacePicker:
         self.picker.PickFromListOn()
         self.picker.InitializePickList()
         self.picker.AddPickList(actor)
+        self.locator = vtkStaticCellLocator()
+        self.locator.SetDataSet(surface.data)
+        self.locator.BuildLocator()
+        self.picker.AddLocator(self.locator)
 
     def pick(self, x: float, y: float, renderer: pv.Renderer) -> SurfaceHit | None:
         if not np.all(np.isfinite([x, y])):

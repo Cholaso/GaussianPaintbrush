@@ -7,6 +7,8 @@ from numpy.testing import assert_allclose
 
 from gaussianpaintbrush.app import Application
 from gaussianpaintbrush.mesh import SurfaceMesh
+from gaussianpaintbrush.gaussian import AlignmentMode
+from gaussianpaintbrush.renderer import RepresentationMode
 
 
 @pytest.fixture
@@ -181,3 +183,227 @@ def test_brush_size_tracks_mesh_extent(application, extent):
     sample = application.place(240, 180)
     assert_allclose([sample.su, sample.sv, sample.epsilon],
                     extent * np.sqrt(2) * 0.025 * np.array([1, 1, 0.05]))
+
+
+def sample_attributes(sample):
+    return (sample.centre.copy(), sample.orientation.copy(), sample.su, sample.sv,
+            sample.epsilon, sample.colour, sample.peak_opacity, sample.triangle_index,
+            sample.barycentric.copy(), sample.reference_normal.copy())
+
+
+def camera_pose(plotter):
+    return np.array([plotter.camera.position, plotter.camera.focal_point, plotter.camera.up])
+
+
+def test_continuous_gesture_stationary_release_and_camera(application):
+    app = application
+    iren = app.plotter.iren
+    app.toggle_paint_mode()
+    camera = camera_pose(app.plotter)
+    iren._mouse_left_button_press(210, 180)
+    assert len(app.gaussians) == 1
+    for _ in range(10):
+        iren._mouse_move(210, 180)
+    assert len(app.gaussians) == 1
+    iren._mouse_move(270, 180)
+    assert len(app.gaussians) > 5
+    iren._mouse_left_button_release()
+    count = len(app.gaussians)
+    iren._mouse_move(290, 180)
+    assert len(app.gaussians) == count
+    assert not app.stroke.active
+    assert_allclose(camera_pose(app.plotter), camera)
+    for sample in app.gaussians:
+        triangle = app.surface.vertices[app.surface.triangles[sample.triangle_index]]
+        assert_allclose(sample.centre, sample.barycentric @ triangle, atol=1e-7)
+    iren._mouse_middle_button_press(240, 180)
+    iren._mouse_move(260, 180)
+    iren._mouse_middle_button_release()
+    iren.interactor.MouseWheelForwardEvent()
+    assert len(app.gaussians) == count
+    assert not np.allclose(camera_pose(app.plotter), camera)
+
+
+@pytest.mark.parametrize("representation", list(RepresentationMode))
+def test_painting_in_every_representation(application, representation):
+    app = application
+    app.set_representation(representation)
+    app.toggle_paint_mode()
+    iren = app.plotter.iren
+    iren._mouse_left_button_press(220, 180)
+    iren._mouse_move(260, 180)
+    iren._mouse_left_button_release()
+    assert len(app.gaussians) > 2
+    assert app.picker.actor.visibility == (representation != RepresentationMode.GAUSSIANS_ONLY)
+    assert app.gaussian_renderer.actor.visibility == (representation != RepresentationMode.MESH_ONLY)
+    assert not app.gaussian_renderer.actor.pickable
+    # The Gaussian actor must never replace the target, even when visible.
+    hit = app.picker.pick(240, 180, app.plotter.renderer)
+    assert_valid_hit(app, hit)
+
+
+def test_comparisons_are_reversible_and_preserve_samples(application):
+    app = application
+    app.place(240, 180)
+    app.place(250, 180)
+    original = [sample_attributes(s) for s in app.gaussians]
+    positions = app.gaussian_renderer.dataset.points.copy()
+    rgba = app.gaussian_renderer.dataset["rgba"].copy()
+    camera = camera_pose(app.plotter)
+    brush = app.brush
+    for representation in RepresentationMode:
+        app.set_representation(representation)
+        for alignment in (AlignmentMode.FIXED_ORIENTATION, AlignmentMode.SURFACE_ALIGNED):
+            app.set_alignment(alignment)
+            assert app.representation_mode == representation
+            assert app.brush is brush
+            assert_allclose(camera_pose(app.plotter), camera)
+            assert_allclose(app.gaussian_renderer.dataset["rgba"], rgba)
+            assert len(app.gaussians) == 2
+            for sample, before in zip(app.gaussians, original):
+                for actual, expected in zip(sample_attributes(sample), before):
+                    assert_allclose(actual, expected)
+        assert_allclose(app.gaussian_renderer.dataset.points, positions)
+
+
+def test_fixed_creation_settings_and_clear_preserve_unrelated_state(application):
+    app = application
+    app.set_alignment(AlignmentMode.FIXED_ORIENTATION)
+    first = app.place(240, 180)
+    before = sample_attributes(first)
+    app.update_brush(size=app.brush.size * 1.5, colour=(0, 0.5, 1), opacity=0.3,
+                     sampling_density=3)
+    second = app.place(250, 180)
+    assert second.su == app.brush.size
+    assert second.colour == (0, 0.5, 1) and second.peak_opacity == 0.3
+    for actual, expected in zip(sample_attributes(first), before):
+        assert_allclose(actual, expected)
+    assert_allclose(second.orientation[:, 2], second.reference_normal)
+    assert_allclose(second.effective_orientation(app.alignment_mode), np.eye(3))
+    app.set_representation(RepresentationMode.GAUSSIANS_ONLY)
+    camera = camera_pose(app.plotter)
+    brush, surface = app.brush, app.surface
+    app.clear_gaussians()
+    assert app.surface is surface and app.brush is brush
+    assert app.representation_mode == RepresentationMode.GAUSSIANS_ONLY
+    assert app.alignment_mode == AlignmentMode.FIXED_ORIENTATION
+    assert not app.picker.actor.visibility
+    assert_allclose(camera_pose(app.plotter), camera)
+    assert app.gaussian_renderer.dataset.n_points == 0
+    assert app.gaussians == []
+
+
+def test_mesh_change_ends_stroke_and_invalidates_associations(application):
+    app = application
+    app.toggle_paint_mode()
+    app.plotter.iren._mouse_left_button_press(240, 180)
+    old_stroke, old_picker = app.stroke, app.picker
+    app.select_procedural("torus")
+    assert not old_stroke.active and old_stroke.previous_hit is None
+    assert app.stroke is not old_stroke and app.picker is not old_picker
+    assert app.stroke.previous_cursor is app.stroke.last_accepted is None
+    assert not app.gaussians and app.gaussian_renderer.actor is None
+    assert app.brush.size == pytest.approx(0.025 * app.surface.data.length)
+    assert app._sliders["size"].GetRepresentation().GetValue() == pytest.approx(app.brush.size)
+
+
+@pytest.mark.parametrize("paint", [False, True])
+def test_ui_controls_do_not_paint_or_move_camera(application, paint):
+    app = application
+    if paint:
+        app.toggle_paint_mode()
+    iren = app.plotter.iren
+    camera = camera_pose(app.plotter)
+    size = app.brush.size
+    # Real VTK widget events, in the reserved panel on the right.
+    iren._mouse_left_button_press(425, 277)
+    iren._mouse_move(450, 277)
+    iren._mouse_left_button_release()
+    assert not app.gaussians
+    assert app.brush.size != size
+    assert_allclose(camera_pose(app.plotter), camera)
+    # Text and count areas also cannot initiate strokes.
+    for x, y in [(240, 350), (240, 10), (450, 100)]:
+        iren._mouse_left_button_click(x, y)
+    assert not app.gaussians
+
+
+def test_exit_and_ui_entry_terminate_gesture(application):
+    app = application
+    app.toggle_paint_mode()
+    iren = app.plotter.iren
+    iren._mouse_left_button_press(240, 180)
+    iren._mouse_move(450, 180)
+    assert not app.stroke.active
+    count = len(app.gaussians)
+    iren._mouse_move(240, 180)
+    assert len(app.gaussians) == count
+    iren._mouse_left_button_release()
+    iren._mouse_left_button_press(240, 180)
+    iren.interactor.InvokeEvent("LeaveEvent")
+    assert not app.stroke.active and app.stroke.previous_hit is None
+
+
+@pytest.mark.parametrize("factor", [0.0001, 0.2])
+def test_application_brush_size_limits(application, factor):
+    with pytest.raises(ValueError, match="size limits"):
+        application.update_brush(size=factor * application.surface.data.length)
+
+
+def test_torus_stroke_batches_render_and_handles_hidden_target(application, monkeypatch):
+    app = application
+    app.select_procedural("torus")
+    app.plotter.camera_position = [(1, 0, 5), (1, 0, 0), (0, 1, 0)]
+    app.set_representation(RepresentationMode.GAUSSIANS_ONLY)
+    app.toggle_paint_mode()
+    iren = app.plotter.iren
+    iren._mouse_left_button_press(220, 180)
+    first_count = len(app.gaussians)
+    calls = []
+    render = app.plotter.render
+
+    def record_render():
+        calls.append(True)
+        render()
+
+    monkeypatch.setattr(app.plotter, "render", record_render)
+    iren._mouse_move(260, 180)
+    assert len(app.gaussians) > first_count + 1
+    assert len(calls) == 1
+    assert app.plotter.actors["gaussian-count"].GetText(1) == f"Gaussians: {len(app.gaussians)}"
+    iren._mouse_left_button_release()
+    assert not app.stroke.active and not app.picker.actor.visibility
+
+
+def test_keyboard_bindings_do_not_accumulate_observers_or_trigger_vtk_defaults(application):
+    app = application
+    iren = app.plotter.iren.interactor
+
+    def key(value):
+        iren.SetKeyCode(value)
+        iren.SetKeySym(value)
+        iren.KeyPressEvent()
+        iren.CharEvent()
+        iren.KeyReleaseEvent()
+
+    observers = len(app.plotter.iren._observers)
+    for _ in range(4):
+        key("b")
+    assert not app.paint_mode
+    assert len(app.plotter.iren._observers) == observers
+    camera = camera_pose(app.plotter)
+    stereo = app.plotter.render_window.GetStereoRender()
+    for value, mode in zip(("1", "2", "3"), RepresentationMode):
+        key(value)
+        assert app.representation_mode == mode
+    assert app.plotter.render_window.GetStereoRender() == stereo
+    key("a")
+    assert app.alignment_mode == AlignmentMode.FIXED_ORIENTATION
+    assert_allclose(camera_pose(app.plotter), camera)
+    key("b")
+    app.plotter.iren._mouse_left_button_press(240, 180)
+    assert app.stroke.active and len(app.gaussians) == 1
+    key("r")
+    assert not app.stroke.active
+    app.plotter.iren._mouse_left_button_release()
+    assert len(app.gaussians) == 1

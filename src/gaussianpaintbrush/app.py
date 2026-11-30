@@ -1,14 +1,17 @@
-"""Desktop mesh inspector and single-click Gaussian placement."""
+"""Desktop painting, comparison controls and VTK event integration."""
 
 import argparse
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 import pyvista as pv
+from vtkmodules.vtkRenderingCore import vtkActor2D, vtkCoordinate, vtkPolyDataMapper2D
 
-from .gaussian import Gaussian
+from .gaussian import AlignmentMode, Gaussian
 from .mesh import SurfaceHit, SurfaceMesh, SurfacePicker, load_mesh, procedural_mesh
-from .renderer import GaussianRenderer
+from .painting import BrushSettings, StrokeSampler
+from .renderer import GaussianRenderer, RepresentationMode
 
 
 class Application:
@@ -18,17 +21,26 @@ class Application:
             off_screen=off_screen, window_size=(1100, 800),
         )
         self.plotter.set_background("#24313d")
+        self._add_control_background()
         self.surface: SurfaceMesh
         self.picker: SurfacePicker
         self.gaussians: list[Gaussian] = []
         self.gaussian_renderer = GaussianRenderer(self.plotter)
         self.last_hit: SurfaceHit | None = None
+        self.brush = BrushSettings(0.1)
+        self.stroke: StrokeSampler | None = None
+        self.paint_mode = False
+        self.representation_mode = RepresentationMode.COMBINED
+        self.alignment_mode = AlignmentMode.SURFACE_ALIGNED
+        self._sliders = {}
         self._press_position: tuple[int, int] | None = None
         self._dragged = False
         self.plotter.add_text(
-            "Click to place | P to inspect | C to clear markers\n"
-            "X to clear Gaussians | M to hide/show mesh\n"
-            "Left drag rotates | Middle drag pans | Wheel / right drag zooms\n"
+            "B: paint / navigate | Paint: hold left to draw\n"
+            "Navigate: click places, left drag rotates\n"
+            "Middle pans | Wheel / right drag zooms | P inspects\n"
+            "1 mesh | 2 Gaussians | 3 combined | A alignment\n"
+            "X clear paint | C clear markers | M hide/show mesh\n"
             "R resets camera | S sphere | T torus | O open mesh | Q quit",
             position="upper_left", font_size=10, color="white", shadow=True, name="controls",
         )
@@ -40,25 +52,73 @@ class Application:
         self.plotter.add_key_event("x", self.clear_gaussians)
         self.plotter.add_key_event("m", self.toggle_mesh)
         self.plotter.add_key_event("p", self.pick_at_cursor)
-        # PyVista routes release observers through its interactor style because
-        # VTK camera interaction otherwise swallows button-release events.
+        # PyVista's default B binding registers an additional picking observer
+        # on each press. Replace it before assigning the persistent mode toggle.
+        self.plotter.clear_events_for_key("b")
+        self.plotter.add_key_event("b", self.toggle_paint_mode)
+        self.plotter.add_key_event("a", self.toggle_alignment)
+        for key in ("r", "v", "Up", "Down"):
+            self.plotter.add_key_event(key, self.end_stroke)
+        for key, mode in zip(("1", "2", "3"), RepresentationMode):
+            self.plotter.add_key_event(key, lambda mode=mode: self.set_representation(mode))
+        # Keep one style and one observer set for the application's lifetime.
+        # Replace PyVista's left-button camera forwarding: paint gestures must
+        # not start a camera drag or grab focus from slider widgets.
+        style = self.plotter.iren.style
+        style.RemoveObservers("LeftButtonPressEvent")
+        style.RemoveObservers("LeftButtonReleaseEvent")
+        style.AddObserver("LeftButtonPressEvent", self._style_press)
+        style.AddObserver("LeftButtonReleaseEvent", self._style_release)
+        style.AddObserver("CharEvent", self._style_char)
         self.plotter.iren.add_observer("LeftButtonPressEvent", self._press)
         movement_observer = self.plotter.iren.add_observer("MouseMoveEvent", self._move)
         # Camera drags grab VTK mouse focus. A passive observer still receives
         # moves during that grab, so a drag returning to its start is not a click.
         self.plotter.iren.interactor.GetCommand(movement_observer).SetPassiveObserver(True)
-        self.plotter.iren.add_observer("LeftButtonReleaseEvent", self._release)
+        self.plotter.iren.add_observer("LeaveEvent", lambda *_: self.end_stroke())
+        for event in ("MiddleButtonPressEvent", "RightButtonPressEvent", "MouseWheelForwardEvent", "MouseWheelBackwardEvent"):
+            self.plotter.iren.add_observer(event, lambda *_: self.end_stroke())
         self.select_procedural("sphere")
+        self._build_brush_controls()
+        self._update_modes()
 
-    def status(self, message: str) -> None:
-        self.plotter.add_text(message, position="lower_left", font_size=10,
-                              color="white", shadow=True, name="status")
+    def _add_control_background(self) -> None:
+        """Reserve non-paintable margins without changing the picking camera."""
+        points = []
+        for x0, y0, x1, y1 in ((0.75, 0, 1, 1), (0, 0.85, 0.75, 1), (0, 0, 0.75, 0.13)):
+            points.extend([(x0, y0, 0), (x1, y0, 0), (x1, y1, 0), (x0, y1, 0)])
+        panel = pv.PolyData.from_regular_faces(np.array(points), np.arange(12).reshape(3, 4))
+        coordinate = vtkCoordinate()
+        coordinate.SetCoordinateSystemToNormalizedViewport()
+        mapper = vtkPolyDataMapper2D()
+        mapper.SetInputData(panel)
+        mapper.SetTransformCoordinate(coordinate)
+        actor = vtkActor2D()
+        actor.SetMapper(mapper)
+        actor.GetProperty().SetColor(pv.Color("#24313d").float_rgb)
+        self.plotter.add_actor(actor, name="control-background", pickable=False,
+                               reset_camera=False, render=False)
+
+    def status(self, message: str, *, render: bool = True) -> None:
+        actor = self.plotter.actors.get("status")
+        if actor is None:
+            self.plotter.add_text(message, position="lower_left", font_size=10,
+                                  color="white", shadow=True, name="status", render=False)
+        else:
+            actor.SetText(0, message)
+        if render:
+            self.plotter.render()
 
     def set_surface(self, surface: SurfaceMesh, label: str) -> None:
-        self.clear_markers()
+        self.end_stroke()
+        self.clear_markers(render=False)
         self.clear_gaussians()
         self.surface = surface
-        self.brush_size = 0.025 * surface.data.length
+        self.size_limits = (0.001 * surface.data.length, 0.1 * surface.data.length)
+        self.brush = replace(self.brush, size=0.025 * surface.data.length)
+        regions = surface.triangle_regions
+        self.stroke = StrokeSampler(surface.data.length,
+                                    lambda a, b: regions[a.triangle_index] == regions[b.triangle_index])
         # No actor transforms: picked VTK coordinates and numerical coordinates
         # share the exact same prepared triangle dataset.
         actor = self.plotter.add_mesh(
@@ -66,8 +126,16 @@ class Application:
             edge_color="#697580", smooth_shading=False, pickable=True,
         )
         self.picker = SurfacePicker(surface, actor)
+        self.representation_mode = RepresentationMode.COMBINED
+        self._apply_visibility()
+        if "size" in self._sliders:
+            slider = self._sliders["size"].GetRepresentation()
+            slider.SetMinimumValue(self.size_limits[0])
+            slider.SetMaximumValue(self.size_limits[1])
+            slider.SetValue(self.brush.size)
         self._press_position = None
-        self.status(f"{label} ({surface.data.n_cells} triangles). Click to place.")
+        self._update_modes()
+        self.status(f"{label} ({surface.data.n_cells} triangles). B toggles continuous painting.", render=False)
         self.plotter.reset_camera()
 
     def select_procedural(self, name: str) -> None:
@@ -84,6 +152,7 @@ class Application:
         return True
 
     def open_mesh(self) -> None:
+        self.end_stroke()
         # Tk is optional in some Python distributions; CLI import always works.
         try:
             import tkinter as tk
@@ -109,51 +178,150 @@ class Application:
         if path:
             self.import_mesh(path)
 
-    def clear_markers(self) -> None:
+    def clear_markers(self, *, render: bool = True) -> None:
         for name in ("picked-point", "picked-normal"):
             self.plotter.remove_actor(name, render=False)
         self.last_hit = None
-        self.status("Selection cleared.")
+        self.status("Selection cleared.", render=render)
 
     def _update_count(self) -> None:
-        self.plotter.add_text(
-            f"Gaussians: {len(self.gaussians)}", position="lower_right",
-            font_size=10, color="white", shadow=True, name="gaussian-count",
-        )
+        message = f"Gaussians: {len(self.gaussians)}"
+        actor = self.plotter.actors.get("gaussian-count")
+        if actor is None:
+            self.plotter.add_text(
+                message, position="lower_right", font_size=10, color="white",
+                shadow=True, name="gaussian-count", render=False,
+            )
+        else:
+            actor.SetText(1, message)
 
     def clear_gaussians(self) -> None:
+        self.end_stroke()
         self.gaussian_renderer.clear()
         self.gaussians.clear()
         self._update_count()
-        self.status("Gaussians cleared.")
+        self.status("Gaussians cleared.", render=False)
         self.plotter.render()
 
     def toggle_mesh(self) -> None:
-        actor = self.picker.actor
-        actor.visibility = not actor.visibility
+        self.set_representation(RepresentationMode.COMBINED if
+                                self.representation_mode == RepresentationMode.GAUSSIANS_ONLY
+                                else RepresentationMode.GAUSSIANS_ONLY)
+
+    def _apply_visibility(self) -> None:
+        self.picker.actor.visibility = self.representation_mode != RepresentationMode.GAUSSIANS_ONLY
+        self.gaussian_renderer.set_visible(self.representation_mode != RepresentationMode.MESH_ONLY)
+
+    def set_representation(self, mode: RepresentationMode) -> None:
+        self.end_stroke()
+        self.representation_mode = RepresentationMode(mode)
+        self._apply_visibility()
+        self._update_modes()
+        self.plotter.render()
+
+    def set_alignment(self, mode: AlignmentMode) -> None:
+        self.end_stroke()
+        self.alignment_mode = AlignmentMode(mode)
+        self.gaussian_renderer.set_alignment(self.gaussians, self.alignment_mode)
+        self._update_modes()
+        self.plotter.render()
+
+    def toggle_alignment(self) -> None:
+        self.set_alignment(AlignmentMode.FIXED_ORIENTATION if
+                           self.alignment_mode == AlignmentMode.SURFACE_ALIGNED
+                           else AlignmentMode.SURFACE_ALIGNED)
+
+    def _update_modes(self) -> None:
+        self.plotter.add_text(
+            f"{'PAINT' if self.paint_mode else 'NAVIGATE'} [B]\n"
+            f"{self.representation_mode.value} [1/2/3]\n"
+            f"{self.alignment_mode.value} [A]",
+            position=(0.77, 0.88), viewport=True, font_size=10,
+            color="white", name="modes", render=False,
+        )
+
+    @property
+    def brush_size(self) -> float:
+        return self.brush.size
+
+    def update_brush(self, **changes) -> None:
+        updated = replace(self.brush, **changes)
+        if not self.size_limits[0] <= updated.size <= self.size_limits[1]:
+            raise ValueError("Brush size is outside the active mesh's size limits.")
+        self.end_stroke()
+        self.brush = updated
+
+    def _build_brush_controls(self) -> None:
+        controls = [
+            ("size", "Size (world units)", self.size_limits, self.brush.size),
+            ("sampling_density", "Density (size / spacing)", (0.25, 8), self.brush.sampling_density),
+            ("opacity", "Peak opacity", (0, 1), self.brush.opacity),
+            ("red", "Red", (0, 1), self.brush.colour[0]),
+            ("green", "Green", (0, 1), self.brush.colour[1]),
+            ("blue", "Blue", (0, 1), self.brush.colour[2]),
+        ]
+        for index, (name, label, limits, value) in enumerate(controls):
+            def change(value, name=name):
+                if name in ("red", "green", "blue"):
+                    colour = list(self.brush.colour)
+                    colour[("red", "green", "blue").index(name)] = value
+                    self.update_brush(colour=tuple(colour))
+                else:
+                    self.update_brush(**{name: value})
+            y = 0.77 - 0.115 * index
+            self._sliders[name] = self.plotter.add_slider_widget(
+                change, limits, value=value, title=label, pointa=(0.80, y),
+                pointb=(0.97, y), color="white", title_height=0.018,
+                slider_width=0.02, tube_width=0.005, interaction_event="always",
+                fmt="%.4g",
+            )
+
+    def end_stroke(self) -> None:
+        if self.stroke is not None:
+            self.stroke.end()
+        self._press_position = None
+
+    def toggle_paint_mode(self) -> None:
+        self.plotter.iren.style.OnLeftButtonUp()
+        self.end_stroke()
+        self.paint_mode = not self.paint_mode
+        self._update_modes()
+        self.plotter.render()
+
+    def _paintable_cursor(self) -> bool:
+        x, y = self.plotter.iren.get_event_position()
+        width, height = self.plotter.window_size
+        return 0 <= x < 0.75 * width and 0.13 * height < y < 0.85 * height
+
+    def _pick(self, x, y):
+        return self.picker.pick(x, y, self.plotter.renderer)
+
+    def _insert_samples(self, samples: list[Gaussian]) -> None:
+        if not samples:
+            return
+        self.gaussians.extend(samples)
+        self.gaussian_renderer.add_many(samples)
+        self._update_count()
         self.plotter.render()
 
     def place(self, x: float, y: float) -> Gaussian | None:
         hit = self.picker.pick(x, y, self.plotter.renderer)
-        self.clear_markers()
+        self.clear_markers(render=False)
         if hit is None:
-            self.status("No surface hit.")
+            self.status("No surface hit.", render=False)
             self.plotter.render()
             return None
-        sample = Gaussian.from_hit(hit, self.brush_size)
-        self.gaussian_renderer.add(sample)
-        self.gaussians.append(sample)
+        sample = self.brush.gaussian(hit)
         self.last_hit = hit
-        self._update_count()
-        self.status(f"Placed on triangle {hit.triangle_index}. Press P to inspect.")
-        self.plotter.render()
+        self.status(f"Placed on triangle {hit.triangle_index}. Press P to inspect.", render=False)
+        self._insert_samples([sample])
         return sample
 
     def inspect(self, x: float, y: float) -> SurfaceHit | None:
         hit = self.picker.pick(x, y, self.plotter.renderer)
-        self.clear_markers()
+        self.clear_markers(render=False)
         if hit is None:
-            self.status("No surface hit.")
+            self.status("No surface hit.", render=False)
         else:
             self.last_hit = hit
             self.plotter.add_mesh(
@@ -170,7 +338,7 @@ class Application:
             normal = np.array2string(hit.normal, precision=5)
             self.status(
                 f"Triangle {hit.triangle_index} | position {point}\n"
-                f"Barycentric {weights} | normal {normal}"
+                f"Barycentric {weights} | normal {normal}", render=False,
             )
         self.plotter.render()
         return hit
@@ -179,16 +347,50 @@ class Application:
         self.inspect(*self.plotter.iren.get_event_position())
 
     def _press(self, *_: object) -> None:
+        if not self._paintable_cursor():
+            self.end_stroke()
+            return
         self._press_position = self.plotter.iren.get_event_position()
         self._dragged = False
+        if self.paint_mode:
+            self.clear_markers(render=False)
+            self._insert_samples(self.stroke.begin(self._press_position, self._pick, self.brush))
+
+    def _style_press(self, *_: object) -> None:
+        if not self.paint_mode and self._paintable_cursor():
+            self.plotter.iren.style.OnLeftButtonDown()
+
+    def _style_release(self, *_: object) -> None:
+        self.plotter.iren.style.OnLeftButtonUp()
+        self._release()
+
+    def _style_char(self, *_: object) -> None:
+        # Application keys must not also invoke VTK defaults (e.g. 3 toggles
+        # stereo rendering, and P invokes a different picker). Keep camera and
+        # quit defaults for unclaimed keys.
+        key = self.plotter.iren.interactor.GetKeySym()
+        if key not in {"b", "a", "1", "2", "3", "s", "t", "o", "c", "x", "m", "p"}:
+            self.plotter.iren.style.OnChar()
 
     def _move(self, *_: object) -> None:
+        if self.paint_mode:
+            if self.stroke.active:
+                if not self._paintable_cursor():
+                    self.end_stroke()
+                else:
+                    self._insert_samples(self.stroke.move(
+                        self.plotter.iren.get_event_position(), self._pick, self.brush))
+            return
         if self._press_position is not None:
             current = np.array(self.plotter.iren.get_event_position())
             if np.linalg.norm(current - self._press_position) > 4:
                 self._dragged = True
 
     def _release(self, *_: object) -> None:
+        if self.paint_mode:
+            self._move()
+            self.end_stroke()
+            return
         if self._press_position is None:
             return
         self._move()

@@ -6,7 +6,7 @@ import pyvista as pv
 import pytest
 from numpy.testing import assert_allclose
 
-from gaussianpaintbrush.gaussian import Gaussian
+from gaussianpaintbrush.gaussian import AlignmentMode, Gaussian
 from gaussianpaintbrush.mesh import SurfaceMesh
 from gaussianpaintbrush.renderer import GaussianRenderer, gaussian_patch
 
@@ -78,3 +78,40 @@ def test_pixels_show_falloff_blending_foreshortening_and_occlusion():
         plotter.camera_position = [origin + [0, 0, -2], origin, (0, 1, 0)]
         plotter.add_mesh(mesh.data, color="black", lighting=False, reset_camera=False)
         assert frame()[100, 100] == 0
+
+
+def test_batched_buffers_growth_alignment_and_clear():
+    mesh = SurfaceMesh(pv.Sphere())
+    hit = mesh.hit(42, mesh.vertices[mesh.triangles[42]].mean(axis=0))
+    sample = Gaussian.from_hit(hit, 0.1)
+    with closing(pv.Plotter(off_screen=True)) as plotter:
+        batch = GaussianRenderer(plotter)
+        batch.add_many([sample] * 10)
+        actor, dataset = batch.actor, batch.dataset
+        first_points = dataset.points.copy()
+        first_rgba = dataset["rgba"].copy()
+        camera = [plotter.camera.position, plotter.camera.focal_point, plotter.camera.up]
+        batch.add_many([replace(sample, colour=(0, 1, 0), peak_opacity=0.2)] * 30)
+        assert batch.actor is actor and batch.dataset is dataset
+        assert dataset.n_points == 40 * 625 and dataset.n_cells == 40 * 576
+        assert_allclose(dataset.points[:6250], first_points)
+        assert_allclose(dataset["rgba"][:6250], first_rgba)
+        assert_allclose(dataset["rgba"][6250:, :3], np.tile([0, 255, 0], (30 * 625, 1)))
+        assert_allclose([plotter.camera.position, plotter.camera.focal_point, plotter.camera.up], camera)
+        assert not actor.pickable
+        assert sum(name == "gaussians" for name in plotter.actors) == 1
+        samples = [sample] * 10 + [replace(sample, colour=(0, 1, 0), peak_opacity=0.2)] * 30
+        rgba = dataset["rgba"].copy()
+        for mode in (AlignmentMode.FIXED_ORIENTATION, AlignmentMode.SURFACE_ALIGNED):
+            batch.set_alignment(samples, mode)
+            assert_allclose(dataset.points[:625], gaussian_patch(sample, mode).points)
+            assert_allclose(dataset["rgba"], rgba)
+            frame = sample.effective_orientation(mode)
+            local = (dataset.points[:625] - sample.centre) @ frame
+            assert_allclose(np.ptp(local, axis=0), [0.6, 0.6, 0], atol=1e-14)
+        batch.set_visible(False)
+        assert not actor.visibility
+        batch.clear()
+        assert batch.actor is None and batch.dataset.n_points == 0
+        batch.add(sample)
+        assert not batch.actor.visibility

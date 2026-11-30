@@ -1,6 +1,7 @@
 """Immutable surface samples and their numerical Gaussian parameters."""
 
 from dataclasses import dataclass
+from enum import Enum
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -10,6 +11,11 @@ from .geometry import FloatArray, finite_array, gaussian_covariance, local_frame
 
 if TYPE_CHECKING:
     from .mesh import SurfaceHit
+
+
+class AlignmentMode(str, Enum):
+    SURFACE_ALIGNED = "surface aligned"
+    FIXED_ORIENTATION = "fixed orientation"
 
 
 @dataclass(frozen=True, eq=False)
@@ -26,12 +32,14 @@ class Gaussian:
     reference_normal: FloatArray
 
     @classmethod
-    def from_hit(cls, hit: "SurfaceHit", brush_size: float) -> "Gaussian":
+    def from_hit(cls, hit: "SurfaceHit", brush_size: float, *,
+                 colour: tuple[float, float, float] = (1.0, 0.27, 0.06),
+                 opacity: float = 0.85) -> "Gaussian":
         """Construct a flattened Gaussian at a validated surface intersection."""
         return cls(
             centre=hit.position, orientation=local_frame(hit.normal),
             su=brush_size, sv=brush_size, epsilon=0.05 * brush_size,
-            colour=(1.0, 0.27, 0.06), peak_opacity=0.85,
+            colour=colour, peak_opacity=opacity,
             triangle_index=hit.triangle_index, barycentric=hit.barycentric,
             reference_normal=hit.normal,
         )
@@ -73,3 +81,11 @@ class Gaussian:
     @property
     def covariance(self) -> FloatArray:
         return gaussian_covariance(self.orientation, self.su, self.sv, self.epsilon)
+
+    def effective_orientation(self, mode: AlignmentMode = AlignmentMode.SURFACE_ALIGNED) -> FloatArray:
+        """The stored frame always remains surface aligned, including in the baseline."""
+        mode = AlignmentMode(mode)
+        return self.orientation if mode == AlignmentMode.SURFACE_ALIGNED else np.eye(3)
+
+    def effective_covariance(self, mode: AlignmentMode = AlignmentMode.SURFACE_ALIGNED) -> FloatArray:
+        return gaussian_covariance(self.effective_orientation(mode), self.su, self.sv, self.epsilon)
