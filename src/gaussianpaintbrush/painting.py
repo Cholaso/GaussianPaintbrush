@@ -22,12 +22,18 @@ class BrushSettings:
     colour: tuple[float, float, float] = (1.0, 0.27, 0.06)
     opacity: float = 0.85
     sampling_density: float = 2.0
+    thickness_ratio: float = 0.05
+    aspect_ratio: float = 1.0
 
     def __post_init__(self) -> None:
-        for name in ("size", "sampling_density"):
+        for name in ("size", "sampling_density", "aspect_ratio"):
             value = getattr(self, name)
             if not np.isfinite(value) or value <= 0:
                 raise ValueError(f"{name} must be finite and positive.")
+        if not np.isfinite(self.thickness_ratio) or not 0 < self.thickness_ratio <= 0.1:
+            raise ValueError("Thickness ratio must lie in (0, 0.1].")
+        if not 0.1 <= self.aspect_ratio <= 10:
+            raise ValueError("Aspect ratio must lie in [0.1, 10].")
         if not np.isfinite(self.opacity) or not 0 <= self.opacity <= 1:
             raise ValueError("Opacity must be finite and in [0, 1].")
         colour = finite_array(self.colour, (3,))
@@ -42,7 +48,10 @@ class BrushSettings:
         return self.size / self.sampling_density
 
     def gaussian(self, hit: "SurfaceHit") -> Gaussian:
-        return Gaussian.from_hit(hit, self.size, colour=self.colour, opacity=self.opacity)
+        from dataclasses import replace
+        return replace(Gaussian.from_hit(hit, self.size, colour=self.colour, opacity=self.opacity),
+                       sv=self.size * self.aspect_ratio,
+                       epsilon=self.thickness_ratio * min(self.size, self.size * self.aspect_ratio))
 
 
 class StrokeSampler:
@@ -54,12 +63,18 @@ class StrokeSampler:
     """
 
     def __init__(self, mesh_extent: float,
-                 same_region: Callable[["SurfaceHit", "SurfaceHit"], bool] | None = None):
+                 same_region: Callable[["SurfaceHit", "SurfaceHit"], bool] | None = None,
+                 placement=None, spacing=None):
         if not np.isfinite(mesh_extent) or mesh_extent <= 0:
             raise ValueError("Mesh extent must be positive and finite.")
         self.mesh_extent = mesh_extent
         self.same_region = same_region
+        self.placement = placement
+        self.directional_spacing = spacing
         self.end()
+
+    def _samples(self, hit, settings):
+        return self.placement(hit, settings) if self.placement else [settings.gaussian(hit)]
 
     def end(self) -> None:
         self.active = False
@@ -98,7 +113,7 @@ class StrokeSampler:
             hit = pick(*cursor)
             if hit is not None:
                 self.previous_hit = self.last_accepted = hit
-                samples.append(settings.gaussian(hit))
+                samples.extend(self._samples(hit, settings))
             return samples
         start = self.previous_cursor.copy()
         if np.array_equal(cursor, start):
@@ -109,32 +124,34 @@ class StrokeSampler:
             if hit is None:
                 self.interrupt()
                 return
-            if previous is None or not self._continuous(previous, hit, settings.spacing):
+            spacing = (self.directional_spacing(previous, hit, settings)
+                       if self.directional_spacing and previous is not None else settings.spacing)
+            if previous is None or not self._continuous(previous, hit, spacing):
                 self.interrupt()
                 self.previous_hit = self.last_accepted = hit
-                samples.append(settings.gaussian(hit))
+                samples.extend(self._samples(hit, settings))
                 return
             distance = float(np.linalg.norm(hit.position - previous.position))
-            if distance > settings.spacing / 4 and depth < 16:
+            if distance > spacing / 4 and depth < 16:
                 midpoint = (a + b) / 2
                 advance(a, midpoint, pick(*midpoint), depth + 1)
                 advance(midpoint, b, hit, depth + 1)
                 return
             total = self.accumulated_distance + distance
-            if total >= settings.spacing and distance > 0:
-                fraction = np.clip((settings.spacing - self.accumulated_distance) / distance, 0, 1)
+            if total >= spacing and distance > 0:
+                fraction = np.clip((spacing - self.accumulated_distance) / distance, 0, 1)
                 crossing = a + fraction * (b - a)
                 accepted = pick(*crossing)
-                if accepted is None or not self._continuous(previous, accepted, settings.spacing):
+                if accepted is None or not self._continuous(previous, accepted, spacing):
                     self.interrupt()
                     return
                 # A small chord error on curved paths is expected; prevent a
                 # path that loops back on itself from adding near-duplicate dabs.
                 if (self.last_accepted is None or
-                    np.linalg.norm(accepted.position - self.last_accepted.position) >= 0.9 * settings.spacing):
-                    samples.append(settings.gaussian(accepted))
+                    np.linalg.norm(accepted.position - self.last_accepted.position) >= 0.9 * spacing):
+                    samples.extend(self._samples(accepted, settings))
                     self.last_accepted = accepted
-                self.accumulated_distance = total - settings.spacing
+                self.accumulated_distance = max(0.0, total - spacing)
             else:
                 self.accumulated_distance = total
             self.previous_hit = hit

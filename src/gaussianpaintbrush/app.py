@@ -8,23 +8,34 @@ import numpy as np
 import pyvista as pv
 from vtkmodules.vtkRenderingCore import vtkActor2D, vtkCoordinate, vtkPolyDataMapper2D
 
-from .gaussian import AlignmentMode, Gaussian
+from .gaussian import AlignmentMode, ConstructionStrategy, Gaussian
+from .construction import PlacementRequest, construct_group
+from .curvature import AdaptationSettings, adaptive_scales
 from .mesh import SurfaceHit, SurfaceMesh, SurfacePicker, load_mesh, procedural_mesh
 from .painting import BrushSettings, StrokeSampler
 from .renderer import GaussianRenderer, RepresentationMode
 
 
 class Application:
-    def __init__(self, *, off_screen: bool = False):
-        self.plotter = pv.Plotter(
+    def __init__(self, *, off_screen: bool = False, plotter=None):
+        self.embedded = plotter is not None
+        self.on_change = None
+        self.status_message = "Ready"
+        self.plotter = plotter if plotter is not None else pv.Plotter(
             title="Surface-Aligned Gaussian Paintbrush",
             off_screen=off_screen, window_size=(1100, 800),
         )
         self.plotter.set_background("#24313d")
-        self._add_control_background()
+        if not self.embedded:
+            self._add_control_background()
         self.surface: SurfaceMesh
         self.picker: SurfacePicker
         self.gaussians: list[Gaussian] = []
+        self.placements = []
+        self.strategy = ConstructionStrategy.SURFACE_ALIGNED
+        self.adaptation = AdaptationSettings()
+        self.dirty = False
+        self.project_path: Path | None = None
         self.gaussian_renderer = GaussianRenderer(self.plotter)
         self.last_hit: SurfaceHit | None = None
         self.brush = BrushSettings(0.1)
@@ -35,15 +46,16 @@ class Application:
         self._sliders = {}
         self._press_position: tuple[int, int] | None = None
         self._dragged = False
-        self.plotter.add_text(
-            "B: paint / navigate | Paint: hold left to draw\n"
-            "Navigate: click places, left drag rotates\n"
-            "Middle pans | Wheel / right drag zooms | P inspects\n"
-            "1 mesh | 2 Gaussians | 3 combined | A alignment\n"
-            "X clear paint | C clear markers | M hide/show mesh\n"
-            "R resets camera | S sphere | T torus | O open mesh | Q quit",
-            position="upper_left", font_size=10, color="white", shadow=True, name="controls",
-        )
+        if not self.embedded:
+            self.plotter.add_text(
+                "B: paint / navigate | Paint: hold left to draw\n"
+                "Navigate: click places, left drag rotates\n"
+                "Middle pans | Wheel / right drag zooms | P inspects\n"
+                "1 mesh | 2 Gaussians | 3 combined | A alignment\n"
+                "X clear paint | C clear markers | M hide/show mesh\n"
+                "R resets camera | S sphere | T torus | O open mesh | Q quit",
+                position="upper_left", font_size=10, color="white", shadow=True, name="controls",
+            )
         self.plotter.add_axes()
         self.plotter.add_key_event("s", lambda: self.select_procedural("sphere"))
         self.plotter.add_key_event("t", lambda: self.select_procedural("torus"))
@@ -79,8 +91,10 @@ class Application:
         for event in ("MiddleButtonPressEvent", "RightButtonPressEvent", "MouseWheelForwardEvent", "MouseWheelBackwardEvent"):
             self.plotter.iren.add_observer(event, lambda *_: self.end_stroke())
         self.select_procedural("sphere")
-        self._build_brush_controls()
+        if not self.embedded:
+            self._build_brush_controls()
         self._update_modes()
+        self.dirty = False
 
     def _add_control_background(self) -> None:
         """Reserve non-paintable margins without changing the picking camera."""
@@ -100,6 +114,10 @@ class Application:
                                reset_camera=False, render=False)
 
     def status(self, message: str, *, render: bool = True) -> None:
+        self.status_message = message
+        if self.embedded:
+            self._notify()
+            return
         actor = self.plotter.actors.get("status")
         if actor is None:
             self.plotter.add_text(message, position="lower_left", font_size=10,
@@ -108,6 +126,10 @@ class Application:
             actor.SetText(0, message)
         if render:
             self.plotter.render()
+
+    def _notify(self):
+        if self.on_change is not None:
+            self.on_change()
 
     def set_surface(self, surface: SurfaceMesh, label: str) -> None:
         self.end_stroke()
@@ -118,7 +140,9 @@ class Application:
         self.brush = replace(self.brush, size=0.025 * surface.data.length)
         regions = surface.triangle_regions
         self.stroke = StrokeSampler(surface.data.length,
-                                    lambda a, b: regions[a.triangle_index] == regions[b.triangle_index])
+                                    lambda a, b: regions[a.triangle_index] == regions[b.triangle_index],
+                                    self._generate, self._sampling_spacing)
+        self.adaptation = replace(self.adaptation, tolerance=0.002 * surface.data.length)
         # No actor transforms: picked VTK coordinates and numerical coordinates
         # share the exact same prepared triangle dataset.
         actor = self.plotter.add_mesh(
@@ -185,6 +209,9 @@ class Application:
         self.status("Selection cleared.", render=render)
 
     def _update_count(self) -> None:
+        if self.embedded:
+            self._notify()
+            return
         message = f"Gaussians: {len(self.gaussians)}"
         actor = self.plotter.actors.get("gaussian-count")
         if actor is None:
@@ -199,6 +226,8 @@ class Application:
         self.end_stroke()
         self.gaussian_renderer.clear()
         self.gaussians.clear()
+        self.placements.clear()
+        self.dirty = True
         self._update_count()
         self.status("Gaussians cleared.", render=False)
         self.plotter.render()
@@ -215,6 +244,7 @@ class Application:
     def set_representation(self, mode: RepresentationMode) -> None:
         self.end_stroke()
         self.representation_mode = RepresentationMode(mode)
+        self.dirty = True
         self._apply_visibility()
         self._update_modes()
         self.plotter.render()
@@ -222,6 +252,7 @@ class Application:
     def set_alignment(self, mode: AlignmentMode) -> None:
         self.end_stroke()
         self.alignment_mode = AlignmentMode(mode)
+        self.dirty = True
         self.gaussian_renderer.set_alignment(self.gaussians, self.alignment_mode)
         self._update_modes()
         self.plotter.render()
@@ -232,6 +263,9 @@ class Application:
                            else AlignmentMode.SURFACE_ALIGNED)
 
     def _update_modes(self) -> None:
+        if self.embedded:
+            self._notify()
+            return
         self.plotter.add_text(
             f"{'PAINT' if self.paint_mode else 'NAVIGATE'} [B]\n"
             f"{self.representation_mode.value} [1/2/3]\n"
@@ -250,6 +284,8 @@ class Application:
             raise ValueError("Brush size is outside the active mesh's size limits.")
         self.end_stroke()
         self.brush = updated
+        self.dirty = True
+        self._notify()
 
     def _build_brush_controls(self) -> None:
         controls = [
@@ -291,6 +327,8 @@ class Application:
     def _paintable_cursor(self) -> bool:
         x, y = self.plotter.iren.get_event_position()
         width, height = self.plotter.window_size
+        if self.embedded:
+            return 0 <= x < width and 0 <= y < height
         return 0 <= x < 0.75 * width and 0.13 * height < y < 0.85 * height
 
     def _pick(self, x, y):
@@ -300,6 +338,7 @@ class Application:
         if not samples:
             return
         self.gaussians.extend(samples)
+        self.dirty = True
         self.gaussian_renderer.add_many(samples)
         self._update_count()
         self.plotter.render()
@@ -311,11 +350,151 @@ class Application:
             self.status("No surface hit.", render=False)
             self.plotter.render()
             return None
-        sample = self.brush.gaussian(hit)
+        samples = self._generate(hit, self.brush)
         self.last_hit = hit
-        self.status(f"Placed on triangle {hit.triangle_index}. Press P to inspect.", render=False)
-        self._insert_samples([sample])
-        return sample
+        limitations = self.placements[-1].limitations
+        self.status("; ".join(limitations) if limitations else
+                    f"Placed on triangle {hit.triangle_index}. Press P to inspect.", render=False)
+        self._insert_samples(samples)
+        return samples[0]
+
+    def _generate(self, hit, brush):
+        original = replace(brush.gaussian(hit), group_id=len(self.placements))
+        group = construct_group(self.surface, PlacementRequest(original, self.strategy, self.adaptation))
+        self.placements.append(group)
+        if group.limitations:
+            self.status("; ".join(group.limitations), render=False)
+        return list(group.gaussians)
+
+    def _sampling_spacing(self, previous, hit, brush):
+        direction = hit.position - previous.position
+        length = float(np.linalg.norm(direction))
+        if length <= 1e-30:
+            return brush.spacing
+        direction /= length
+        if self.strategy == ConstructionStrategy.CURVATURE_ADAPTIVE_SUBDIVISION and self.placements:
+            extent = self.placements[-1].directional_extent(direction)
+        elif self.strategy == ConstructionStrategy.CURVATURE_ADAPTIVE:
+            curvature = self.surface.curvature_at(hit)
+            scales = adaptive_scales(brush.size, brush.size*brush.aspect_ratio,
+                                     brush.size*brush.thickness_ratio, curvature.values,
+                                     self.adaptation.tolerance, 1e-5*self.surface.data.length,
+                                     self.size_limits[1])
+            extent = 1/max(np.linalg.norm((curvature.frame[:,:2].T @ direction)/[scales.su,scales.sv]),1e-30)
+        else:
+            from .geometry import local_frame
+            extent = 1/max(np.linalg.norm((local_frame(hit.normal)[:,:2].T @ direction)/
+                                         [brush.size, brush.size*brush.aspect_ratio]),1e-30)
+        return max(float(extent), 1e-5*self.surface.data.length)/brush.sampling_density
+
+    def set_strategy(self, strategy):
+        self.end_stroke()
+        self.strategy = ConstructionStrategy(strategy)
+        self.dirty = True
+        self._notify()
+
+    def update_adaptation(self, **changes):
+        settings = replace(self.adaptation, **changes)
+        self.end_stroke()
+        self.adaptation = settings
+        self.dirty = True
+        self._notify()
+
+    def rebuild(self, strategy):
+        """Explicitly reconstruct all groups from the same original requests."""
+        self.end_stroke()
+        strategy = ConstructionStrategy(strategy)
+        groups = [construct_group(self.surface, replace(group.request, strategy=strategy))
+                  for group in self.placements]
+        samples = [sample for group in groups for sample in group.gaussians]
+        self.gaussian_renderer.clear()
+        self.gaussian_renderer.add_many(samples)
+        self.placements, self.gaussians = groups, samples
+        self.dirty = True
+        self._update_count()
+        self.plotter.render()
+
+    def project_data(self):
+        from .project import ProjectData
+        camera = self.plotter.camera
+        return ProjectData(self.surface, list(self.placements), self.brush, self.strategy,
+            self.adaptation, self.representation_mode, self.alignment_mode,
+            dict(pose=[list(camera.position),list(camera.focal_point),list(camera.up)],
+                 parallel_projection=bool(camera.parallel_projection),
+                 parallel_scale=camera.parallel_scale,view_angle=camera.view_angle))
+
+    def save_project(self, path=None):
+        from .project import save_project
+        destination = Path(path) if path is not None else self.project_path
+        if destination is None:
+            raise ValueError("Save As requires a destination path.")
+        save_project(destination,self.project_data())
+        self.project_path = destination
+        self.dirty = False
+        self._notify()
+
+    def load_project(self, path):
+        from .project import load_project
+        staged_renderer = GaussianRenderer(self.plotter,name="gaussians-staged")
+        staged_actor = None
+        try:
+            project = load_project(path)
+            samples = project.gaussians
+            staged_renderer.mode = project.alignment
+            staged_renderer.set_visible(False)
+            staged_renderer.add_many(samples)
+            staged_actor = self.plotter.add_mesh(project.surface.data,name="surface-staged",
+                color="lightgray",show_edges=True,edge_color="#697580",smooth_shading=False,
+                pickable=True,render=False,reset_camera=False)
+            staged_actor.visibility = False
+            staged_picker = SurfacePicker(project.surface,staged_actor)
+        except (OSError,ValueError,RuntimeError) as error:
+            staged_renderer.clear()
+            if staged_actor is not None:
+                self.plotter.remove_actor(staged_actor,render=False)
+            self.status(str(error))
+            return False
+        # Validation and expensive rendering preparation have completed. Only
+        # now replace active resources; failures above leave them untouched.
+        self.end_stroke()
+        self.clear_markers(render=False)
+        self.gaussian_renderer.clear()
+        self.plotter.remove_actor(self.picker.actor,reset_camera=False,render=False)
+        self.plotter.remove_actor(staged_actor,reset_camera=False,render=False)
+        self.plotter.add_actor(staged_actor,name="surface",reset_camera=False,render=False)
+        if staged_renderer.actor is not None:
+            self.plotter.remove_actor(staged_renderer.actor,reset_camera=False,render=False)
+            self.plotter.add_actor(staged_renderer.actor,name="gaussians",pickable=False,
+                                   reset_camera=False,render=False)
+        staged_renderer.name = "gaussians"
+        self.surface,self.picker,self.gaussian_renderer = project.surface,staged_picker,staged_renderer
+        self.size_limits = (.001*self.surface.data.length,.1*self.surface.data.length)
+        regions = self.surface.triangle_regions
+        self.stroke = StrokeSampler(self.surface.data.length,
+            lambda a,b:regions[a.triangle_index] == regions[b.triangle_index],
+            self._generate,self._sampling_spacing)
+        self.brush, self.strategy, self.adaptation = project.brush, project.strategy, project.adaptation
+        self.placements, self.gaussians = project.groups, samples
+        self.alignment_mode, self.representation_mode = project.alignment, project.representation
+        self._apply_visibility()
+        if project.camera is not None:
+            camera = project.camera
+            self.plotter.camera_position = camera["pose"]
+            self.plotter.camera.parallel_projection = camera["parallel_projection"]
+            self.plotter.camera.parallel_scale = camera["parallel_scale"]
+            self.plotter.camera.view_angle = camera["view_angle"]
+            self.plotter.reset_camera_clipping_range()
+        self.project_path = Path(path)
+        self.dirty = False
+        self._update_count()
+        self._update_modes()
+        self.status(f"Loaded {len(self.placements)} placements / {len(self.gaussians)} Gaussians.",render=False)
+        self.plotter.render()
+        return True
+
+    def export_gaussians(self, path):
+        from .project import export_gaussians
+        export_gaussians(path,self.gaussians)
 
     def inspect(self, x: float, y: float) -> SurfaceHit | None:
         hit = self.picker.pick(x, y, self.plotter.renderer)
@@ -369,6 +548,8 @@ class Application:
         # stereo rendering, and P invokes a different picker). Keep camera and
         # quit defaults for unclaimed keys.
         key = self.plotter.iren.interactor.GetKeySym()
+        if self.embedded and (key in {"q", "e"} or self.plotter.iren.interactor.GetControlKey()):
+            return
         if key not in {"b", "a", "1", "2", "3", "s", "t", "o", "c", "x", "m", "p"}:
             self.plotter.iren.style.OnChar()
 
@@ -408,10 +589,7 @@ def main() -> None:
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--mesh", type=Path, help="Local polygonal surface mesh file")
     source.add_argument("--shape", choices=("sphere", "torus"), default="sphere")
+    source.add_argument("--project", type=Path, help="Open a native .gpaint.json project")
     args = parser.parse_args()
-    application = Application()
-    if args.mesh is not None:
-        application.import_mesh(args.mesh)
-    elif args.shape != "sphere":
-        application.select_procedural(args.shape)
-    application.show()
+    from .desktop import run_desktop
+    run_desktop(args)

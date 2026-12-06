@@ -20,6 +20,7 @@ class RepresentationMode(str, Enum):
 # Four intervals per standard deviation, including a vertex at the peak.
 _AXIS = np.linspace(-3, 3, 25)
 _U, _V = (a.ravel() for a in np.meshgrid(_AXIS, _AXIS))
+_FALLOFF = np.exp(-0.5 * (_U**2 + _V**2))
 _IDS = np.arange(_U.size).reshape(len(_AXIS), len(_AXIS))
 _QUADS = np.stack(
     (_IDS[:-1, :-1], _IDS[:-1, 1:], _IDS[1:, 1:], _IDS[1:, :-1]), axis=-1
@@ -34,7 +35,7 @@ def _patch_arrays(sample: Gaussian, mode: AlignmentMode) -> tuple[np.ndarray, np
     points = origin + qu[:, None] * u + qv[:, None] * v
     rgba = np.empty((len(points), 4), dtype=np.uint8)
     rgba[:, :3] = np.rint(255 * np.asarray(sample.colour))
-    rgba[:, 3] = np.rint(255 * sample.tangent_opacity(qu, qv))
+    rgba[:, 3] = np.rint(255 * sample.peak_opacity * _FALLOFF)
     return points, rgba
 
 
@@ -49,8 +50,9 @@ def gaussian_patch(sample: Gaussian, mode: AlignmentMode = AlignmentMode.SURFACE
 class GaussianRenderer:
     """Own one unlit, non-pickable actor for the current collection."""
 
-    def __init__(self, plotter: pv.Plotter):
+    def __init__(self, plotter: pv.Plotter, *, name="gaussians"):
         self.plotter = plotter
+        self.name = name
         self.actor: pv.Actor | None = None
         self.mode = AlignmentMode.SURFACE_ALIGNED
         self.visible = True
@@ -60,6 +62,31 @@ class GaussianRenderer:
 
     def add(self, sample: Gaussian) -> None:
         self.add_many([sample])
+
+    def _write_positions(self, samples, offset=0):
+        # Bound temporary allocation, vectorizing many patches without creating
+        # a second full-collection geometry buffer. No samples/vertices omitted.
+        for start in range(0,len(samples),128):
+            batch = samples[start:start+128]
+            frames = (np.broadcast_to(np.eye(3),(len(batch),3,3))
+                      if self.mode == AlignmentMode.FIXED_ORIENTATION else
+                      np.stack([sample.orientation for sample in batch]))
+            scales = np.array([[s.su,s.sv] for s in batch])
+            centres = np.array([s.centre for s in batch])
+            origins = centres + .02*scales.min(axis=1)[:,None]*frames[:,:,2]
+            points = (origins[:,None,:] +
+                (scales[:,0,None]*_U)[...,None]*frames[:,None,:,0] +
+                (scales[:,1,None]*_V)[...,None]*frames[:,None,:,1])
+            region = slice((offset+start)*len(_U),(offset+start+len(batch))*len(_U))
+            self._points[region] = points.reshape(-1,3)
+
+    def _write_colours(self, samples, offset=0):
+        for start in range(0,len(samples),128):
+            batch = samples[start:start+128]
+            rgba = self._rgba[(offset+start)*len(_U):
+                              (offset+start+len(batch))*len(_U)].reshape(-1,len(_U),4)
+            rgba[:,:,:3] = np.rint(255*np.array([s.colour for s in batch]))[:,None,:]
+            rgba[:,:,3] = np.rint(255*np.array([s.peak_opacity for s in batch])[:,None]*_FALLOFF)
 
     def add_many(self, samples: Sequence[Gaussian]) -> None:
         """Append one event's samples, with amortized buffer growth and one actor.
@@ -84,9 +111,8 @@ class GaussianRenderer:
                                   np.arange(capacity)[:, None, None] * points_per_sample).astype(np.int64).ravel()
             self._offsets = np.arange(capacity * cells_per_sample + 1, dtype=np.int64) * 4
             self._capacity = capacity
-        for index, sample in enumerate(samples, self._count):
-            region = slice(index * points_per_sample, (index + 1) * points_per_sample)
-            self._points[region], self._rgba[region] = _patch_arrays(sample, self.mode)
+        self._write_positions(samples,self._count)
+        self._write_colours(samples,self._count)
         self._count = needed
         self.dataset.points = self._points[:needed * points_per_sample]
         self.dataset.point_data["rgba"] = self._rgba[:needed * points_per_sample]
@@ -98,7 +124,7 @@ class GaussianRenderer:
         self.dataset.Modified()
         if self.actor is None:
             self.actor = self.plotter.add_mesh(
-                self.dataset, name="gaussians", scalars="rgba", rgba=True, lighting=False,
+                self.dataset, name=self.name, scalars="rgba", rgba=True, lighting=False,
                 pickable=False, show_scalar_bar=False, reset_camera=False, render=False,
             )
             self.actor.visibility = self.visible
@@ -106,9 +132,7 @@ class GaussianRenderer:
     def set_alignment(self, samples: Sequence[Gaussian], mode: AlignmentMode) -> None:
         self.mode = AlignmentMode(mode)
         # Only positions change. RGBA, topology, scales and stored samples stay.
-        for index, sample in enumerate(samples):
-            region = slice(index * len(_U), (index + 1) * len(_U))
-            self._points[region] = _patch_arrays(sample, self.mode)[0]
+        self._write_positions(samples)
         if self._count:
             self.dataset.GetPoints().Modified()
             self.dataset.Modified()

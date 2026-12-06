@@ -407,3 +407,83 @@ def test_keyboard_bindings_do_not_accumulate_observers_or_trigger_vtk_defaults(a
     assert not app.stroke.active
     app.plotter.iren._mouse_left_button_release()
     assert len(app.gaussians) == 1
+
+
+def test_project_failed_load_preserves_active_state_and_exact_roundtrip(application,tmp_path):
+    app = application
+    app.place(240,180)
+    path = tmp_path / "painting.gpaint.json"
+    samples = app.gaussians.copy()
+    app.save_project(path)
+    assert not app.dirty
+    assert not app.load_project(tmp_path / "missing.json")
+    assert app.gaussians == samples and not app.dirty
+    app.clear_gaussians()
+    assert app.dirty
+    assert app.load_project(path)
+    assert not app.dirty and len(app.gaussians) == 1
+    assert_allclose(app.gaussians[0].covariance,samples[0].covariance)
+
+
+def test_curvature_sampling_uses_direction_and_collective_child_coverage(application):
+    from dataclasses import replace
+    from gaussianpaintbrush.gaussian import ConstructionStrategy as Strategy
+    from test_construction import setup
+    app = application
+    surface,request = setup()
+    app.set_surface(surface,"Cylinder patch")
+    app.update_brush(size=.04)
+    app.update_adaptation(tolerance=.0003)
+    hit = surface.hit(request.original.triangle_index,request.original.centre)
+    curvature = surface.curvature_at(hit)
+    curved_previous = replace(hit,position=hit.position-.001*curvature.frame[:,0])
+    flat_previous = replace(hit,position=hit.position-.001*curvature.frame[:,1])
+    app.set_strategy(Strategy.CURVATURE_ADAPTIVE)
+    curved_spacing = app._sampling_spacing(curved_previous,hit,app.brush)
+    flat_spacing = app._sampling_spacing(flat_previous,hit,app.brush)
+    assert curved_spacing < flat_spacing
+    assert flat_spacing == pytest.approx(app.brush.spacing,rel=.01)
+    app.set_strategy(Strategy.CURVATURE_ADAPTIVE_SUBDIVISION)
+    samples = app.stroke.begin((10,10),lambda x,y:hit,app.brush)
+    app._insert_samples(samples)
+    assert 1 < len(app.gaussians) <= app.adaptation.max_children
+    count = len(app.gaussians)
+    assert app.stroke.move((10,10),lambda x,y:hit,app.brush) == []
+    assert len(app.gaussians) == count
+    group_spacing = app._sampling_spacing(curved_previous,hit,app.brush)
+    assert curved_spacing < group_spacing <= app.brush.spacing*1.001
+
+
+def test_explicit_rebuild_preserves_original_requests_and_comparison_centres(application):
+    from gaussianpaintbrush.gaussian import ConstructionStrategy as Strategy
+    app = application
+    app.place(240,180)
+    app.place(250,180)
+    centres = [group.request.original.centre.copy() for group in app.placements]
+    old = app.gaussians.copy()
+    app.set_strategy(Strategy.CURVATURE_ADAPTIVE_SUBDIVISION)
+    app.update_adaptation(tolerance=1e-4)
+    assert app.gaussians == old
+    for strategy in Strategy:
+        app.rebuild(strategy)
+        assert_allclose([group.request.original.centre for group in app.placements],centres)
+        if strategy != Strategy.CURVATURE_ADAPTIVE_SUBDIVISION:
+            assert_allclose([sample.centre for sample in app.gaussians],centres)
+        if strategy == Strategy.FIXED_ORIENTATION:
+            for sample in app.gaussians: assert_allclose(sample.orientation,np.eye(3))
+        assert len(app.gaussians) == sum(len(group.gaussians) for group in app.placements)
+
+
+def test_failed_renderer_preparation_during_load_preserves_current_painting(application,tmp_path,monkeypatch):
+    from gaussianpaintbrush.renderer import GaussianRenderer
+    app = application
+    sample = app.place(240,180)
+    path = tmp_path / "painting.gpaint.json"
+    app.save_project(path)
+    surface,picker,renderer = app.surface,app.picker,app.gaussian_renderer
+    def fail(*args): raise RuntimeError("Rendering preparation failed")
+    monkeypatch.setattr(GaussianRenderer,"add_many",fail)
+    assert not app.load_project(path)
+    assert app.surface is surface and app.picker is picker and app.gaussian_renderer is renderer
+    assert app.gaussians == [sample] and not app.dirty
+    assert renderer.actor.visibility and picker.actor.visibility

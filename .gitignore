@@ -6,4 +6,6 @@ __pycache__/
 build/
 dist/
 .env
+.uv-cache/
+.test-tmp/
 COMP5115_Project_Proposal.pdf

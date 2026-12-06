@@ -2,12 +2,15 @@
 
 from dataclasses import dataclass
 from pathlib import Path
+import heapq
 
 import numpy as np
 import pyvista as pv
 from numpy.typing import ArrayLike, NDArray
 from vtkmodules.vtkRenderingCore import vtkCellPicker
 from vtkmodules.vtkCommonDataModel import vtkStaticCellLocator
+
+from .curvature import CurvatureField
 
 from .geometry import (
     FloatArray, barycentric_coordinates, face_normal, finite_array, interpolate_normal,
@@ -56,6 +59,8 @@ class SurfaceMesh:
             point_normals=True, cell_normals=True, split_vertices=False,
             consistent_normals=True, auto_orient_normals=False, inplace=False,
         )
+        if not np.isfinite(self.data.length) or self.data.length <= 0:
+            raise ValueError("Mesh extent must be finite and positive.")
         normals = np.asarray(self.data.point_data["Normals"], dtype=np.float64)
         lengths = np.linalg.norm(normals, axis=1)
         if not np.all(np.isfinite(lengths)):
@@ -66,6 +71,10 @@ class SurfaceMesh:
         # them uses the face-normal fallback instead of returning invalid data.
         normals[~valid] = 0
         self.data.point_data["Normals"] = normals
+        # PyVista's .faces accessor exports VTK connectivity each time. Cache
+        # prepared indices once; picking and local projection are hot paths.
+        self._triangles = np.array(self.data.faces.reshape(-1,4)[:,1:],dtype=np.int64)
+        self._triangles.setflags(write=False)
         # Cache connected regions once; a stroke must not bridge separate shells.
         parent = np.arange(self.data.n_points)
 
@@ -79,6 +88,101 @@ class SurfaceMesh:
             parent[root(b)] = root(a)
             parent[root(c)] = root(a)
         self.triangle_regions = np.array([root(t[0]) for t in self.triangles])
+        self.curvature = CurvatureField(self.vertices, self.triangles, self.vertex_normals)
+        self.locator = vtkStaticCellLocator()
+        self.locator.SetDataSet(self.data)
+        self.locator.BuildLocator()
+        # Only cross manifold edges. Vertex-only connections and ambiguous
+        # non-manifold junctions are not a safe route for child projection.
+        edge_cells = {}
+        for index, (a, b, c) in enumerate(self.triangles):
+            for edge in ((a,b), (b,c), (c,a)):
+                edge_cells.setdefault(tuple(sorted(edge)), []).append(index)
+        adjacent = [[] for _ in self.triangles]
+        for cells in edge_cells.values():
+            if len(cells) == 2:
+                a, b = cells
+                adjacent[a].append(b)
+                adjacent[b].append(a)
+        self.triangle_neighbours = tuple(tuple(sorted(row)) for row in adjacent)
+        self.triangle_centres = self.vertices[self.triangles].mean(axis=1)
+        self.face_normals = np.asarray(self.data.cell_data["Normals"])
+        self.triangle_neighbour_costs = tuple(tuple(float(np.linalg.norm(
+            self.triangle_centres[index]-self.triangle_centres[other])) for other in row)
+            for index,row in enumerate(self.triangle_neighbours))
+        geometry = self.vertices[self.triangles]
+        self._origins = geometry[:,0]
+        edges = geometry[:,1:] - self._origins[:,None,:]
+        self._edge_scales = np.max(np.abs(edges),axis=(1,2))
+        self._first,self._second = (edges/self._edge_scales[:,None,None]).transpose(1,0,2)
+        self._crosses = np.cross(self._first,self._second)
+        self._cross_squares = np.einsum("ij,ij->i",self._crosses,self._crosses)
+
+    def curvature_at(self, hit: SurfaceHit):
+        return self.curvature.at(self.triangles[hit.triangle_index], hit.barycentric, hit.normal)
+
+    def project_local(self, target, parent: SurfaceHit, radius: float) -> SurfaceHit | None:
+        """Intersect a parent-normal line with a bounded local manifold patch.
+
+        Locator bounds prune triangles; an edge-connected Dijkstra neighbourhood
+        prevents nearest-point snapping across thin shells/folds. Opposing faces,
+        long geodesic detours, multiple separated intersections and excessive
+        projection distances are rejected conservatively.
+        """
+        from vtkmodules.vtkCommonCore import vtkIdList
+        target = finite_array(target, (3,))
+        if not np.isfinite(radius) or radius <= 0:
+            return None
+        ids = vtkIdList()
+        bounds = np.column_stack((target-radius, target+radius)).ravel()
+        self.locator.FindCellsWithinBounds(bounds, ids)
+        candidates = {ids.GetId(i) for i in range(ids.GetNumberOfIds())}
+        start = parent.triangle_index
+        initial = float(np.linalg.norm(self.triangle_centres[start] - parent.position))
+        # Account for coarse triangles without admitting arbitrarily remote folds.
+        edge_allowance = float(np.max(np.linalg.norm(
+            self.vertices[self.triangles[start]] - parent.position, axis=1)))
+        budget = 2 * radius + edge_allowance
+        queue = [(initial, start)]
+        distances = {start: initial}
+        local = []
+        visited = 0
+        while queue and visited < 4096:
+            distance, index = heapq.heappop(queue)
+            if distance != distances[index] or distance > budget:
+                continue
+            visited += 1
+            if self.face_normals[index] @ parent.normal < 0.25:
+                continue
+            if index in candidates:
+                local.append(index)
+            for neighbour,edge_cost in zip(self.triangle_neighbours[index],self.triangle_neighbour_costs[index]):
+                cost = distance + edge_cost
+                if cost < distances.get(neighbour, np.inf) and cost <= budget:
+                    distances[neighbour] = cost
+                    heapq.heappush(queue, (cost, neighbour))
+        if not local or (visited >= 4096 and queue):
+            return None
+        # Batched version of the cross-product barycentric formula. Mesh
+        # degeneracy was already checked at preparation; use cached scaled bases.
+        local = np.array(sorted(local),dtype=int)
+        normals = self.face_normals[local]
+        step = np.einsum("ij,ij->i",normals,self._origins[local]-target)/(normals@parent.normal)
+        points = target+step[:,None]*parent.normal
+        delta = (points-self._origins[local])/self._edge_scales[local,None]
+        beta = np.einsum("ij,ij->i",np.cross(delta,self._second[local]),self._crosses[local])/self._cross_squares[local]
+        gamma = np.einsum("ij,ij->i",np.cross(self._first[local],delta),self._crosses[local])/self._cross_squares[local]
+        weights = np.column_stack((1-beta-gamma,beta,gamma))
+        accepted = ((abs(step) <= radius) & np.all(weights >= -1e-7,axis=1)
+                    & np.all(weights <= 1+1e-7,axis=1))
+        points,local,step = points[accepted],local[accepted],step[accepted]
+        if not len(local):
+            return None
+        best = int(np.argmin(abs(step)))
+        if np.any(np.linalg.norm(points-points[best],axis=1) > 1e-6*self.data.length):
+            return None
+        hit = self.hit(int(local[best]),points[best])
+        return hit if hit is not None and hit.normal @ parent.normal > .25 else None
 
     @property
     def vertices(self) -> FloatArray:
@@ -86,7 +190,7 @@ class SurfaceMesh:
 
     @property
     def triangles(self) -> NDArray[np.int64]:
-        return np.asarray(self.data.faces.reshape(-1, 4)[:, 1:], dtype=np.int64)
+        return self._triangles
 
     @property
     def vertex_normals(self) -> FloatArray:
@@ -147,9 +251,7 @@ class SurfacePicker:
         self.picker.PickFromListOn()
         self.picker.InitializePickList()
         self.picker.AddPickList(actor)
-        self.locator = vtkStaticCellLocator()
-        self.locator.SetDataSet(surface.data)
-        self.locator.BuildLocator()
+        self.locator = surface.locator
         self.picker.AddLocator(self.locator)
 
     def pick(self, x: float, y: float, renderer: pv.Renderer) -> SurfaceHit | None:

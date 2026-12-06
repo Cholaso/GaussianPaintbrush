@@ -19,6 +19,14 @@ Read SPECIFICATION.md before beginning implementation work. It defines the proje
 - Do not create additional virtual environments.
 - Do not introduce requirements.txt as a separate dependency source.
 
+## Architecture
+
+- Keep curvature fitting, adaptive scale constraints, and spatial stroke logic in NumPy-only modules.
+- Reuse the prepared mesh caches and batched VTK Gaussian renderer.
+- The desktop shell uses PySide6.QtWidgets and PyVistaQt.QtInteractor.
+- Native projects embed the mesh and store versioned JSON mathematical data; never serialize GUI objects or use pickle.
+- The current authorized scope is revised milestones A–F in SPECIFICATION.md. Full experimental evaluation remains subsequent work.
+
 ## Development Rules
 
 - Prioritize mathematical correctness and simplicity.

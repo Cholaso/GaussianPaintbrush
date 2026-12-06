@@ -18,6 +18,13 @@ class AlignmentMode(str, Enum):
     FIXED_ORIENTATION = "fixed orientation"
 
 
+class ConstructionStrategy(str, Enum):
+    FIXED_ORIENTATION = "fixed orientation"
+    SURFACE_ALIGNED = "surface aligned"
+    CURVATURE_ADAPTIVE = "curvature adaptive"
+    CURVATURE_ADAPTIVE_SUBDIVISION = "curvature adaptive subdivision"
+
+
 @dataclass(frozen=True, eq=False)
 class Gaussian:
     centre: FloatArray
@@ -30,6 +37,10 @@ class Gaussian:
     triangle_index: int
     barycentric: FloatArray
     reference_normal: FloatArray
+    group_id: int = 0
+    curvatures: tuple[float, float] = (0.0, 0.0)
+    curvature_reliable: bool = False
+    strategy: ConstructionStrategy = ConstructionStrategy.SURFACE_ALIGNED
 
     @classmethod
     def from_hit(cls, hit: "SurfaceHit", brush_size: float, *,
@@ -51,6 +62,12 @@ class Gaussian:
         return self.peak_opacity * np.exp(-0.5 * (u**2 + v**2))
 
     def __post_init__(self) -> None:
+        if type(self.group_id) is not int or self.group_id < 0:
+            raise ValueError("Placement group ID must be a nonnegative integer.")
+        object.__setattr__(self, "strategy", ConstructionStrategy(self.strategy))
+        object.__setattr__(self, "curvatures", tuple(float(k) for k in finite_array(self.curvatures, (2,))))
+        if type(self.curvature_reliable) is not bool:
+            raise ValueError("Curvature reliability must be boolean.")
         gaussian_covariance(self.orientation, self.su, self.sv, self.epsilon)
         if self.epsilon >= min(self.su, self.sv):
             raise ValueError("Normal thickness must be smaller than tangent scales.")
@@ -77,6 +94,9 @@ class Gaussian:
             raise ValueError("Barycentric weights must describe a point inside a triangle.")
         if not np.isclose(np.linalg.norm(self.reference_normal), 1, atol=1e-10, rtol=0):
             raise ValueError("Reference normal must have unit length.")
+        if (self.strategy != ConstructionStrategy.FIXED_ORIENTATION and
+                not np.allclose(self.orientation[:,2],self.reference_normal,atol=1e-10,rtol=0)):
+            raise ValueError("Surface Gaussian orientation must agree with its reference normal.")
 
     @property
     def covariance(self) -> FloatArray:
