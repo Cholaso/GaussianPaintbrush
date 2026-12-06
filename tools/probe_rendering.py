@@ -7,6 +7,7 @@ import platform
 import subprocess
 from contextlib import closing
 import shutil
+import sys
 
 import pyvista as pv
 from vtkmodules.vtkRenderingCore import vtkPointGaussianMapper
@@ -15,12 +16,14 @@ from PySide6 import QtOpenGL
 import PySide6
 
 
-def probe():
+def probe(include_qt=False):
     mapper = vtkPointGaussianMapper()
     result = {
         "platform": platform.platform(),
         "processor": platform.processor(),
         "python": platform.python_version(),
+        "python_executable": sys.executable,
+        "base_python_executable": getattr(sys, "_base_executable", None),
         "versions": {name: importlib.metadata.version(name) for name in
                      ("vtk", "pyvista", "pyvistaqt", "PySide6", "numpy")},
         "optional_modules": {name: importlib.util.find_spec(name) is not None
@@ -39,6 +42,9 @@ def probe():
     if platform.system() == "Windows":
         import ctypes
         import winreg
+        executable = ctypes.create_unicode_buffer(32768)
+        if ctypes.windll.kernel32.GetModuleFileNameW(None, executable, len(executable)):
+            result["process_executable"] = executable.value
         class MemoryStatus(ctypes.Structure):
             _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong)] + [
                 (name, ctypes.c_ulonglong) for name in
@@ -66,6 +72,24 @@ def probe():
             result["gl_limits"] = {name: int(GL.glGetIntegerv(getattr(GL, "GL_"+name))) for name in
                                    ("MAX_SHADER_STORAGE_BLOCK_SIZE", "MAX_SHADER_STORAGE_BUFFER_BINDINGS",
                                     "MAX_COMPUTE_WORK_GROUP_INVOCATIONS", "SHADER_STORAGE_BUFFER_OFFSET_ALIGNMENT")}
+    if include_qt:
+        from PySide6 import QtWidgets, QtCore
+        from gaussianpaintbrush.desktop import DesktopWindow
+        from OpenGL import GL
+        application = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        window = DesktopWindow(off_screen=True)
+        window.setAttribute(QtCore.Qt.WidgetAttribute.WA_DontShowOnScreen)
+        try:
+            window.show()
+            for _ in range(3):
+                application.processEvents()
+            window.viewport.render_window.MakeCurrent()
+            result["qt_opengl"] = {name: GL.glGetString(key).decode() for name, key in
+                                   (("vendor", GL.GL_VENDOR), ("renderer", GL.GL_RENDERER), ("version", GL.GL_VERSION))}
+        finally:
+            window.controller.dirty = False
+            window.close()
+            application.processEvents()
     return result
 
 
@@ -74,8 +98,9 @@ if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--qt", action="store_true", help="also realize the actual desktop viewport and report its context")
     args = parser.parse_args()
-    result = probe()
+    result = probe(args.qt)
     output = json.dumps(result, indent=2)
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)

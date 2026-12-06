@@ -1,0 +1,49 @@
+{
+  "renderer": "AMD Radeon(TM) 610M",
+  "version": "4.6.0 Compatibility Profile Context 25.10.38.251128",
+  "repeats": 5,
+  "results": [
+    {
+      "count": 1,
+      "stable_correct": true,
+      "median_completed_ms": 0.3549999091774225,
+      "scratch_bytes": 80
+    },
+    {
+      "count": 255,
+      "stable_correct": true,
+      "median_completed_ms": 0.35820016637444496,
+      "scratch_bytes": 3128
+    },
+    {
+      "count": 256,
+      "stable_correct": true,
+      "median_completed_ms": 0.33549987711012363,
+      "scratch_bytes": 3140
+    },
+    {
+      "count": 257,
+      "stable_correct": true,
+      "median_completed_ms": 0.38219988346099854,
+      "scratch_bytes": 3216
+    },
+    {
+      "count": 10000,
+      "stable_correct": true,
+      "median_completed_ms": 0.5014999769628048,
+      "scratch_bytes": 122572
+    },
+    {
+      "count": 1000000,
+      "stable_correct": true,
+      "median_completed_ms": 12.237400049343705,
+      "scratch_bytes": 12250544
+    },
+    {
+      "count": 3000000,
+      "stable_correct": true,
+      "median_completed_ms": 42.317100102081895,
+      "scratch_bytes": 36751488
+    }
+  ]
+}

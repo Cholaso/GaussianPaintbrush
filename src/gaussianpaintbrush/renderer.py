@@ -1,4 +1,4 @@
-"""World-space Gaussian patches with linearly interpolated vertex RGBA."""
+"""Rendering backend boundary and the legacy tessellated compatibility path."""
 
 from enum import Enum
 from collections.abc import Sequence
@@ -47,7 +47,7 @@ def gaussian_patch(sample: Gaussian, mode: AlignmentMode = AlignmentMode.SURFACE
     return patch
 
 
-class GaussianRenderer:
+class LegacyGaussianRenderer:
     """Own one unlit, non-pickable actor for the current collection."""
 
     def __init__(self, plotter: pv.Plotter, *, name="gaussians"):
@@ -58,6 +58,7 @@ class GaussianRenderer:
         self.visible = True
         self._capacity = 0
         self._count = 0
+        self.max_buffer_bytes = 1024**3
         self.dataset = pv.PolyData()
 
     def add(self, sample: Gaussian) -> None:
@@ -99,7 +100,11 @@ class GaussianRenderer:
         needed = self._count + len(samples)
         points_per_sample, cells_per_sample = len(_U), len(_QUADS)
         if needed > self._capacity:
-            capacity = max(16, needed, 2 * self._capacity)
+            bytes_per_sample = len(_U)*28+len(_QUADS)*40
+            maximum = (self.max_buffer_bytes-8)//bytes_per_sample
+            if needed > maximum:
+                raise MemoryError("Legacy renderer exceeds its 1 GiB geometry budget. Use the GPU renderer.")
+            capacity = min(max(16, needed, 2 * self._capacity), maximum)
             points = np.empty((capacity * points_per_sample, 3))
             rgba = np.empty((capacity * points_per_sample, 4), dtype=np.uint8)
             used = self._count * points_per_sample
@@ -151,3 +156,66 @@ class GaussianRenderer:
         for name in ("_points", "_rgba", "_connectivity", "_offsets"):
             if hasattr(self, name):
                 delattr(self, name)
+
+    def initialize(self):
+        pass
+
+    def release_resources(self):
+        self.clear()
+
+    def get_statistics(self):
+        return dict(backend="legacy tessellated patches", count=self._count,
+                    gpu_buffer_bytes=None, renderer=None, error=None)
+
+
+class GaussianRenderer:
+    """Small backend boundary; legacy remains available for regression/compatibility.
+
+    The desktop/controller explicitly select GPU by default. The legacy default
+    here preserves the public geometry-helper API and original renderer tests.
+    No application code needs to inspect or reconstruct polygon mathematics.
+    """
+
+    def __init__(self, plotter, *, name="gaussians", backend="legacy"):
+        if backend == "gpu":
+            from .gpu_renderer import GpuGaussianRenderer
+            implementation = GpuGaussianRenderer(plotter, name=name)
+        elif backend == "legacy":
+            implementation = LegacyGaussianRenderer(plotter, name=name)
+        else:
+            raise ValueError(f"Unknown rendering backend: {backend}")
+        object.__setattr__(self, "_backend", implementation)
+        object.__setattr__(self, "backend_name", backend)
+
+    def __getattr__(self, name):
+        return getattr(self._backend, name)
+
+    def __setattr__(self, name, value):
+        if name in ("_backend", "backend_name"):
+            object.__setattr__(self, name, value)
+        else:
+            setattr(self._backend, name, value)
+
+    def add(self, sample):
+        self.add_many([sample])
+
+    def add_many(self, samples):
+        self._backend.add_many(samples)
+
+    def set_alignment(self, samples, mode):
+        self._backend.set_alignment(samples, mode)
+
+    def set_visible(self, visible):
+        self._backend.set_visible(visible)
+
+    def clear(self):
+        self._backend.clear()
+
+    def initialize(self):
+        self._backend.initialize()
+
+    def release_resources(self):
+        self._backend.release_resources()
+
+    def get_statistics(self):
+        return self._backend.get_statistics()

@@ -7,15 +7,16 @@ foundation. The active rendering task is governed by
 rendering, storage and dependency constraints here. Full geometry experimental
 evaluation remains a later task.
 
-Rendering migration R1 has isolated GPU surfel prototypes and recorded baseline/
-scaling evidence; see [the architecture decision](docs/RENDERER_DECISION.md).
-The selected development direction is compact OpenGL instanced planar surfels in
-the VTK context, analytic GPU opacity, persistent incremental buffers and shared
-mesh depth. The application still uses its original renderer. GPU ordering,
-production context ownership and target RTX measurements remain validation gates.
-R2–R7, compact authoritative storage and million-record persistence are pending.
-Interactive multi-million rendering is an objective, not an achieved application
-capability. Preserve all Gaussian mathematics and existing functionality.
+The integrated rendering migration now uses compact OpenGL instanced planar
+surfels by default, with GPU opacity/ordering/culling, incremental buffers, shared
+mesh depth, float64 array-backed authoritative data and version 2 numerical
+projects. Legacy rendering/JSON remain compatible. See the
+[current implementation report](docs/PRODUCTION_RENDERER.md) and historical
+[R1 architecture decision](docs/RENDERER_DECISION.md).
+Ten-million-record rendering/storage and one-million-record native round trips
+were actually tested. Physical desktop acceptance and target RTX performance
+remain unverified: the active measured device is Radeon 610M. Target FPS remains
+an objective, not a claimed result. Mathematical geometry algorithms are unchanged.
 
 ## Objectives and constraints
 

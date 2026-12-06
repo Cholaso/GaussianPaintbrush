@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 import time
 import math
+import weakref
 
 from PySide6 import QtCore, QtGui, QtWidgets
 from pyvistaqt import QtInteractor
@@ -17,15 +18,65 @@ from .painting import BrushSettings
 from .renderer import RepresentationMode
 
 
+def configure_opengl():
+    """Request desktop GL compute support before the top-level Qt window exists."""
+    format = QtGui.QSurfaceFormat.defaultFormat()
+    if (format.majorVersion(), format.minorVersion()) < (4, 3):
+        format.setVersion(4, 3)
+    format.setRenderableType(QtGui.QSurfaceFormat.RenderableType.OpenGL)
+    format.setProfile(QtGui.QSurfaceFormat.OpenGLContextProfile.CoreProfile)
+    format.setDepthBufferSize(24)
+    format.setStencilBufferSize(8)
+    format.setAlphaBufferSize(8)
+    QtGui.QSurfaceFormat.setDefaultFormat(format)
+
+
+class StatusLabel(QtWidgets.QLabel):
+    """Keep long measured statistics from forcing the main window wider."""
+
+    def __init__(self):
+        super().__init__()
+        self._full_text = ""
+        self.setMinimumWidth(0)
+        self.setSizePolicy(QtWidgets.QSizePolicy.Policy.Ignored, QtWidgets.QSizePolicy.Policy.Preferred)
+
+    def setText(self, text):
+        self._full_text = text
+        super().setText(self.fontMetrics().elidedText(text, QtCore.Qt.TextElideMode.ElideRight,
+                                                    max(0, self.contentsRect().width())))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.setText(self._full_text)
+
+
 class Viewport(QtInteractor):
     """Collapse repeated render requests in one Qt event-loop turn."""
-    def __init__(self, parent, *, off_screen=False, **kwargs):
+    def __init__(self, parent, *, off_screen=False, gpu_rendering=True, **kwargs):
+        if gpu_rendering:
+            configure_opengl()
+        self._gpu_backends = weakref.WeakSet()
         self._queued_render = False
         # QtInteractor's off_screen mode omits its input interactor. Keep input
         # available for scripted tests, selecting offscreen rendering afterwards.
         super().__init__(parent, auto_update=False, off_screen=False, **kwargs)
         if off_screen:
             self.render_window.SetOffScreenRendering(1)
+
+    def register_gpu_backend(self, backend):
+        self._gpu_backends.add(backend)
+
+    def initializeGL(self):
+        # Connect before pyvistaqt's cleanup slot so our buffers are released
+        # while its context/surface is still available, before VTK Finalize.
+        context = self.context()
+        context.aboutToBeDestroyed.connect(self._release_gpu_context,
+                                           QtCore.Qt.ConnectionType.DirectConnection)
+        super().initializeGL()
+
+    def _release_gpu_context(self):
+        for backend in tuple(self._gpu_backends):
+            backend.release_context()
 
     def render(self):
         if not self._queued_render and not getattr(self,"_closed",False):
@@ -39,13 +90,15 @@ class Viewport(QtInteractor):
 
 
 class DesktopWindow(QtWidgets.QMainWindow):
-    def __init__(self, *, off_screen=False):
+    def __init__(self, *, off_screen=False, renderer_backend="gpu"):
+        if renderer_backend == "gpu":
+            configure_opengl()
         super().__init__()
         self.resize(1280,840)
         self.setMinimumSize(820,560)
-        self.viewport = Viewport(self,off_screen=off_screen)
+        self.viewport = Viewport(self,off_screen=off_screen,gpu_rendering=renderer_backend == "gpu")
         self.setCentralWidget(self.viewport)
-        self.controller = Application(plotter=self.viewport)
+        self.controller = Application(plotter=self.viewport, renderer_backend=renderer_backend)
         self.controls = {}
         self.actions = {}
         self._last_render_ms = None
@@ -54,10 +107,16 @@ class DesktopWindow(QtWidgets.QMainWindow):
         self.message = QtWidgets.QLabel("Ready")
         self.message.setMaximumWidth(650)
         self.message.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.state = QtWidgets.QLabel()
+        self.state = StatusLabel()
         self.statusBar().addWidget(self.message,1)
-        self.statusBar().addPermanentWidget(self.state)
+        self.statusBar().addPermanentWidget(self.state,1)
         self.controller.on_change = self.refresh
+        self.controller.on_progress = self._progress
+        self._last_progress_update = 0.0
+        self._stats_timer = QtCore.QTimer(self)
+        self._stats_timer.setInterval(500)
+        self._stats_timer.timeout.connect(self.refresh)
+        self._stats_timer.start()
         self.viewport.installEventFilter(self)
         self._focus_callback = lambda old,new: self.controller.end_stroke()
         QtWidgets.QApplication.instance().focusChanged.connect(self._focus_callback)
@@ -84,7 +143,15 @@ class DesktopWindow(QtWidgets.QMainWindow):
 
     def _render_end(self,*_):
         self._last_render_ms = 1000*(time.perf_counter()-self._render_started)
-        self.refresh()
+
+    def _progress(self, stage, completed, total):
+        now = time.perf_counter()
+        if now-self._last_progress_update < .1 and completed != total:
+            return
+        self._last_progress_update = now
+        fraction = f" {100*completed/total:.0f}%" if total else ""
+        self.controller.status(f"{stage}{fraction}", render=False)
+        QtWidgets.QApplication.processEvents(QtCore.QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
 
     def _action(self, menu, name, label, callback, shortcut=None, icon=None, checkable=False):
         action = QtGui.QAction(label,self)
@@ -302,8 +369,19 @@ class DesktopWindow(QtWidgets.QMainWindow):
         self.message.setToolTip(app.status_message)
         mode = "Paint" if app.paint_mode else "Navigate"
         timing = f" | Render CPU {self._last_render_ms:.1f} ms" if self._last_render_ms is not None else ""
+        statistics = app.gaussian_renderer.get_statistics()
+        if statistics.get("gpu_draw_ms") is not None:
+            timing += f" | GPU draw {statistics['gpu_draw_ms']:.1f} ms"
+        if statistics.get("gpu_buffer_bytes"):
+            timing += f" | GPU buffers {statistics['gpu_buffer_bytes']/1024**2:.1f} MiB"
         self.state.setText(f"{len(app.gaussians)} Gaussians | {len(app.placements)} placements | {mode} | "
                            f"{'Unsaved' if app.dirty else 'Saved' if app.project_path else 'New'}{timing}")
+        self.state.setToolTip(f"{statistics.get('backend', '')}\n"
+            f"OpenGL device: {statistics.get('renderer') or 'not initialized'}\n"
+            f"GPU resident: {statistics.get('resident_count', 'unmeasured')}\n"
+            f"Last completed visible / culled: {statistics.get('visible_count')} / {statistics.get('culled_count')}\n"
+            f"Allocated GPU attribute/order/scratch buffers: {statistics.get('gpu_buffer_bytes')} bytes\n"
+            "CPU timing measures VTK submission. GPU draw excludes sorting/mesh. Buffer sizes exclude driver overhead.")
         adaptive = app.strategy in (ConstructionStrategy.CURVATURE_ADAPTIVE,ConstructionStrategy.CURVATURE_ADAPTIVE_SUBDIVISION)
         subdivision = app.strategy == ConstructionStrategy.CURVATURE_ADAPTIVE_SUBDIVISION
         for widget,value in ((self.adapt_check,adaptive),(self.subdivide_check,subdivision)):
@@ -336,8 +414,10 @@ class DesktopWindow(QtWidgets.QMainWindow):
             self.sync_controls()
 
     def error(self, error):
-        self.controller.status(str(error))
-        QtWidgets.QMessageBox.warning(self,"Operation failed",str(error))
+        message = str(error) or ("Not enough memory for this operation." if isinstance(error, MemoryError)
+                                 else type(error).__name__)
+        self.controller.status(message)
+        QtWidgets.QMessageBox.warning(self,"Operation failed",message)
 
     def confirm_discard(self):
         self.controller.end_stroke()
@@ -380,7 +460,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
     def open(self):
         self.controller.end_stroke()
         path,_ = QtWidgets.QFileDialog.getOpenFileName(self,"Open project","",
-            "Gaussian Paintbrush (*.gpaint.json);;JSON (*.json)")
+            "Gaussian Paintbrush (*.gpaint *.gpaint.json);;Legacy JSON (*.json)")
         if path: self.open_path(path)
 
     def open_path(self, path):
@@ -397,36 +477,39 @@ class DesktopWindow(QtWidgets.QMainWindow):
                 self.controller.save_project()
                 self.controller.status("Project saved.")
             return True
-        except (OSError,ValueError) as error:
+        except (OSError,ValueError,MemoryError) as error:
             self.error(error)
             return False
 
     def save_as(self):
         self.controller.end_stroke()
-        path,_ = QtWidgets.QFileDialog.getSaveFileName(self,"Save project as",
-            str(self.controller.project_path or "painting.gpaint.json"),"Gaussian Paintbrush (*.gpaint.json)")
+        path,selected = QtWidgets.QFileDialog.getSaveFileName(self,"Save project as",
+            str(self.controller.project_path or "painting.gpaint"),
+            "Gaussian Paintbrush binary (*.gpaint);;Legacy project JSON (*.gpaint.json)")
         if not path: return False
-        if not path.lower().endswith(".gpaint.json"): path += ".gpaint.json"
+        if not path.lower().endswith((".gpaint", ".gpaint.json")):
+            path += ".gpaint.json" if "JSON" in selected else ".gpaint"
         try:
             with self.busy("Saving portable project…"):
                 self.controller.save_project(path)
                 self.controller.status("Project saved.")
             return True
-        except (OSError,ValueError) as error:
+        except (OSError,ValueError,MemoryError) as error:
             self.error(error)
             return False
 
     def export(self):
         self.controller.end_stroke()
-        path,_ = QtWidgets.QFileDialog.getSaveFileName(self,"Export mathematical Gaussians",
-            "gaussians.json","Gaussian JSON (*.json)")
+        path,selected = QtWidgets.QFileDialog.getSaveFileName(self,"Export mathematical Gaussians",
+            "gaussians.npz","Gaussian numerical arrays (*.npz);;Gaussian JSON (*.json)")
         if not path: return
-        if not path.lower().endswith(".json"): path += ".json"
+        if not path.lower().endswith((".npz", ".json")):
+            path += ".json" if "JSON" in selected else ".npz"
         try:
             with self.busy("Exporting final Gaussian primitives…"):
                 self.controller.export_gaussians(path)
                 self.controller.status(f"Exported {len(self.controller.gaussians)} mathematical Gaussians.")
-        except (OSError,ValueError) as error: self.error(error)
+        except (OSError,ValueError,MemoryError) as error: self.error(error)
 
     def clear(self):
         self.controller.end_stroke()
@@ -437,10 +520,13 @@ class DesktopWindow(QtWidgets.QMainWindow):
             self.controller.clear_gaussians()
 
     def rebuild(self):
-        with self.busy("Rebuilding from original placements and saved request settings…"):
-            self.controller.rebuild(self.controller.strategy)
-            limitations = sorted({message for group in self.controller.placements for message in group.limitations})
-            self.controller.status("; ".join(limitations) if limitations else "Rebuild complete.")
+        try:
+            with self.busy("Rebuilding from original placements and saved request settings…"):
+                self.controller.rebuild(self.controller.strategy)
+                limitations = sorted({message for messages in self.controller.placements.limitation_sets for message in messages})
+                self.controller.status("; ".join(limitations) if limitations else "Rebuild complete.")
+        except (ValueError, RuntimeError, MemoryError) as error:
+            self.error(error)
 
     def set_paint(self, painting):
         if self.controller.paint_mode != painting: self.controller.toggle_paint_mode()
@@ -471,6 +557,9 @@ class DesktopWindow(QtWidgets.QMainWindow):
             return
         self.controller.end_stroke()
         self.controller.on_change = None
+        self.controller.on_progress = None
+        self._stats_timer.stop()
+        self.controller.release_resources()
         QtWidgets.QApplication.instance().focusChanged.disconnect(self._focus_callback)
         self.viewport.close()
         event.accept()
@@ -479,7 +568,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
 def run_desktop(args):
     application = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv[:1])
     application.setStyle("Fusion")
-    window = DesktopWindow()
+    window = DesktopWindow(renderer_backend=args.renderer)
     if args.mesh is not None:
         with window.busy("Loading mesh and precomputing curvature…"):
             if not window.controller.import_mesh(args.mesh): window.error(window.controller.status_message)

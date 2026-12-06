@@ -14,12 +14,14 @@ from .curvature import AdaptationSettings, adaptive_scales
 from .mesh import SurfaceHit, SurfaceMesh, SurfacePicker, load_mesh, procedural_mesh
 from .painting import BrushSettings, StrokeSampler
 from .renderer import GaussianRenderer, RepresentationMode
+from .storage import PlacementStore
 
 
 class Application:
-    def __init__(self, *, off_screen: bool = False, plotter=None):
+    def __init__(self, *, off_screen: bool = False, plotter=None, renderer_backend="gpu"):
         self.embedded = plotter is not None
         self.on_change = None
+        self.on_progress = None
         self.status_message = "Ready"
         self.plotter = plotter if plotter is not None else pv.Plotter(
             title="Surface-Aligned Gaussian Paintbrush",
@@ -30,13 +32,15 @@ class Application:
             self._add_control_background()
         self.surface: SurfaceMesh
         self.picker: SurfacePicker
-        self.gaussians: list[Gaussian] = []
-        self.placements = []
+        self.placements = PlacementStore()
+        self.gaussians = self.placements.gaussians
+        self.renderer_backend = renderer_backend
+        self._render_sync_required = False
         self.strategy = ConstructionStrategy.SURFACE_ALIGNED
         self.adaptation = AdaptationSettings()
         self.dirty = False
         self.project_path: Path | None = None
-        self.gaussian_renderer = GaussianRenderer(self.plotter)
+        self.gaussian_renderer = self._new_renderer()
         self.last_hit: SurfaceHit | None = None
         self.brush = BrushSettings(0.1)
         self.stroke: StrokeSampler | None = None
@@ -208,6 +212,33 @@ class Application:
         self.last_hit = None
         self.status("Selection cleared.", render=render)
 
+    def _new_renderer(self, *, name="gaussians"):
+        renderer = GaussianRenderer(self.plotter, name=name, backend=self.renderer_backend)
+        if self.renderer_backend == "gpu":
+            # Render callbacks must not replace VTK actors while VTK iterates
+            # the prop collection. The desktop's throttled status refresh shows
+            # this message outside the render pass.
+            renderer.on_error = self._renderer_error
+        return renderer
+
+    def _renderer_error(self, message):
+        self._render_sync_required = True
+        self.status_message = message
+
+    def _adopt_renderer(self, staged):
+        self.gaussian_renderer.release_resources()
+        if staged.actor is not None:
+            self.plotter.remove_actor(staged.actor, reset_camera=False, render=False)
+            self.plotter.add_actor(staged.actor, name="gaussians", pickable=False,
+                                   reset_camera=False, render=False)
+        staged.name = "gaussians"
+        self.gaussian_renderer = staged
+        self._render_sync_required = False
+
+    def release_resources(self):
+        self.end_stroke()
+        self.gaussian_renderer.release_resources()
+
     def _update_count(self) -> None:
         if self.embedded:
             self._notify()
@@ -225,8 +256,8 @@ class Application:
     def clear_gaussians(self) -> None:
         self.end_stroke()
         self.gaussian_renderer.clear()
-        self.gaussians.clear()
         self.placements.clear()
+        self._render_sync_required = False
         self.dirty = True
         self._update_count()
         self.status("Gaussians cleared.", render=False)
@@ -337,9 +368,27 @@ class Application:
     def _insert_samples(self, samples: list[Gaussian]) -> None:
         if not samples:
             return
-        self.gaussians.extend(samples)
+        # _generate registered complete groups in authoritative array storage.
         self.dirty = True
-        self.gaussian_renderer.add_many(samples)
+        staged = None
+        try:
+            if self._render_sync_required:
+                staged = self._new_renderer(name="gaussians-staged")
+                staged.mode = self.alignment_mode
+                staged.set_visible(False)
+                staged.add_many(self.gaussians)
+                staged.initialize()
+                self._adopt_renderer(staged)
+                self._apply_visibility()
+            else:
+                self.gaussian_renderer.add_many(samples)
+        except (ValueError, RuntimeError, MemoryError) as error:
+            if staged is not None:
+                staged.release_resources()
+            self._render_sync_required = True
+            # Valid placements are already authoritative. An unavailable or
+            # exhausted renderer must not discard them or corrupt persistence.
+            self.status(f"Painting retained; rendering update failed: {error}", render=False)
         self._update_count()
         self.plotter.render()
 
@@ -404,12 +453,21 @@ class Application:
         """Explicitly reconstruct all groups from the same original requests."""
         self.end_stroke()
         strategy = ConstructionStrategy(strategy)
-        groups = [construct_group(self.surface, replace(group.request, strategy=strategy))
-                  for group in self.placements]
-        samples = [sample for group in groups for sample in group.gaussians]
-        self.gaussian_renderer.clear()
-        self.gaussian_renderer.add_many(samples)
-        self.placements, self.gaussians = groups, samples
+        groups = PlacementStore()
+        for group in self.placements:
+            groups.append(construct_group(self.surface, replace(group.request, strategy=strategy)))
+        staged = self._new_renderer(name="gaussians-staged")
+        try:
+            staged.mode = self.alignment_mode
+            staged.set_visible(False)
+            staged.add_many(groups.gaussians)
+            staged.initialize()
+        except Exception:
+            staged.release_resources()
+            raise
+        self._adopt_renderer(staged)
+        self.placements, self.gaussians = groups, groups.gaussians
+        self._apply_visibility()
         self.dirty = True
         self._update_count()
         self.plotter.render()
@@ -417,7 +475,7 @@ class Application:
     def project_data(self):
         from .project import ProjectData
         camera = self.plotter.camera
-        return ProjectData(self.surface, list(self.placements), self.brush, self.strategy,
+        return ProjectData(self.surface, self.placements, self.brush, self.strategy,
             self.adaptation, self.representation_mode, self.alignment_mode,
             dict(pose=[list(camera.position),list(camera.focal_point),list(camera.up)],
                  parallel_projection=bool(camera.parallel_projection),
@@ -428,28 +486,30 @@ class Application:
         destination = Path(path) if path is not None else self.project_path
         if destination is None:
             raise ValueError("Save As requires a destination path.")
-        save_project(destination,self.project_data())
+        save_project(destination,self.project_data(),progress=self.on_progress)
         self.project_path = destination
         self.dirty = False
         self._notify()
 
     def load_project(self, path):
         from .project import load_project
-        staged_renderer = GaussianRenderer(self.plotter,name="gaussians-staged")
+        staged_renderer = self._new_renderer(name="gaussians-staged")
         staged_actor = None
         try:
-            project = load_project(path)
-            samples = project.gaussians
+            project = load_project(path,progress=self.on_progress)
+            groups = PlacementStore.from_groups(project.groups)
+            samples = groups.gaussians
             staged_renderer.mode = project.alignment
             staged_renderer.set_visible(False)
             staged_renderer.add_many(samples)
+            staged_renderer.initialize()
             staged_actor = self.plotter.add_mesh(project.surface.data,name="surface-staged",
                 color="lightgray",show_edges=True,edge_color="#697580",smooth_shading=False,
                 pickable=True,render=False,reset_camera=False)
             staged_actor.visibility = False
             staged_picker = SurfacePicker(project.surface,staged_actor)
-        except (OSError,ValueError,RuntimeError) as error:
-            staged_renderer.clear()
+        except (OSError,ValueError,RuntimeError,MemoryError) as error:
+            staged_renderer.release_resources()
             if staged_actor is not None:
                 self.plotter.remove_actor(staged_actor,render=False)
             self.status(str(error))
@@ -458,7 +518,7 @@ class Application:
         # now replace active resources; failures above leave them untouched.
         self.end_stroke()
         self.clear_markers(render=False)
-        self.gaussian_renderer.clear()
+        self.gaussian_renderer.release_resources()
         self.plotter.remove_actor(self.picker.actor,reset_camera=False,render=False)
         self.plotter.remove_actor(staged_actor,reset_camera=False,render=False)
         self.plotter.add_actor(staged_actor,name="surface",reset_camera=False,render=False)
@@ -468,13 +528,14 @@ class Application:
                                    reset_camera=False,render=False)
         staged_renderer.name = "gaussians"
         self.surface,self.picker,self.gaussian_renderer = project.surface,staged_picker,staged_renderer
+        self._render_sync_required = False
         self.size_limits = (.001*self.surface.data.length,.1*self.surface.data.length)
         regions = self.surface.triangle_regions
         self.stroke = StrokeSampler(self.surface.data.length,
             lambda a,b:regions[a.triangle_index] == regions[b.triangle_index],
             self._generate,self._sampling_spacing)
         self.brush, self.strategy, self.adaptation = project.brush, project.strategy, project.adaptation
-        self.placements, self.gaussians = project.groups, samples
+        self.placements, self.gaussians = groups, samples
         self.alignment_mode, self.representation_mode = project.alignment, project.representation
         self._apply_visibility()
         if project.camera is not None:
@@ -494,7 +555,7 @@ class Application:
 
     def export_gaussians(self, path):
         from .project import export_gaussians
-        export_gaussians(path,self.gaussians)
+        export_gaussians(path,self.gaussians,progress=self.on_progress)
 
     def inspect(self, x: float, y: float) -> SurfaceHit | None:
         hit = self.picker.pick(x, y, self.plotter.renderer)
@@ -581,7 +642,7 @@ class Application:
             self.place(*self.plotter.iren.get_event_position())
 
     def show(self) -> None:
-        self.plotter.show()
+        self.plotter.show(before_close_callback=lambda *_: self.release_resources())
 
 
 def main() -> None:
@@ -590,6 +651,8 @@ def main() -> None:
     source.add_argument("--mesh", type=Path, help="Local polygonal surface mesh file")
     source.add_argument("--shape", choices=("sphere", "torus"), default="sphere")
     source.add_argument("--project", type=Path, help="Open a native .gpaint.json project")
+    parser.add_argument("--renderer", choices=("gpu", "legacy"), default="gpu",
+                        help="GPU planar surfels (default), or legacy compatibility renderer")
     args = parser.parse_args()
     from .desktop import run_desktop
     run_desktop(args)

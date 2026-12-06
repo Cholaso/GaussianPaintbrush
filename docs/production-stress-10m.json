@@ -1,0 +1,157 @@
+{
+  "platform": "Windows-11-10.0.26300-SP0",
+  "processor": "AMD64 Family 25 Model 97 Stepping 2, AuthenticAMD",
+  "python": "3.12.10",
+  "numpy": "2.5.5",
+  "pyvista": "0.49.3",
+  "mesh_prepare_s": 0.5051739998161793,
+  "protocol": {
+    "resolution": [
+      1920,
+      1080
+    ],
+    "seed": 5115,
+    "shape": "sphere",
+    "scenes": "triangle-area sphere distribution and concentrated positive-z cap",
+    "standard_deviations": [
+      0.004,
+      0.002,
+      0.0001
+    ],
+    "peak_opacity": 0.65,
+    "approximate_near_front_sigma_pixels": [
+      2.60735,
+      1.30368
+    ],
+    "warmup_frames": 3,
+    "measured_frames": 12,
+    "camera": "perspective 45 degrees, (0,0,3) to origin, moving +2 degrees azimuth/frame",
+    "completion": "glFinish after every frame; FPS is completed frames / measured wall time",
+    "vsync": "offscreen, no intentional limiter, driver override unknown",
+    "quality": "rectangular 3 sigma; GPU centre-depth radix ordering; frustum/zero-alpha/degenerate culling; optional thresholds disabled",
+    "visibility": "GPU accepted frustum candidates, before opaque-mesh occlusion; counter readback outside timing",
+    "gpu_memory": "allocated attribute/order/scratch buffers, excludes driver overhead",
+    "count_limit": "requested counts tested, unsupported device limits fail explicitly"
+  },
+  "benchmarks": [
+    {
+      "count": 10000000,
+      "placements": 10000000,
+      "scene": "surface",
+      "mathematical_generation_s": 14.93491920013912,
+      "render_conversion_s": 4.618992199888453,
+      "initial_upload_completed_s": 1.6179472000803798,
+      "authoritative_array_bytes": 5070000008,
+      "process_memory": {
+        "working_set_bytes": 7174971392,
+        "private_bytes": 8004669440,
+        "process_lifetime_peak_working_set_bytes": 8192667648
+      },
+      "renderer": "AMD Radeon(TM) 610M",
+      "static": {
+        "frames": 12,
+        "duration_s": 6.322640099795535,
+        "mean_fps": 1.8979413363079234,
+        "median_ms": 524.8095000861213,
+        "p95_ms": 538.6961999814957,
+        "p99_ms": 538.9417200069875,
+        "gpu_draw_last_completed_ms": 515.44732,
+        "submitted_visible_candidates": 10000000,
+        "culled": 0
+      },
+      "moving": {
+        "frames": 12,
+        "duration_s": 8.859114599879831,
+        "mean_fps": 1.3545371678748543,
+        "median_ms": 738.46505000256,
+        "p95_ms": 752.1479049231857,
+        "p99_ms": 753.0168610345572,
+        "gpu_draw_last_completed_ms": 527.08538,
+        "submitted_visible_candidates": 10000000,
+        "culled": 0
+      },
+      "append_with_growth_completed_ms": 1463.5644000954926,
+      "append_attribute_upload_bytes": 64000,
+      "first_frame_after_growth_ms": 872.8269999846816,
+      "headroom_append_completed_ms": 1.5642999205738306,
+      "first_frame_after_headroom_ms": 793.909499887377,
+      "statistics_after_append": {
+        "backend": "OpenGL planar surfels / GPU radix sort",
+        "count": 10002000,
+        "resident_count": 10002000,
+        "visible_count": 10002000,
+        "culled_count": 0,
+        "gpu_buffer_bytes": 1685009808,
+        "cpu_render_cache_bytes": 1280000000,
+        "attribute_upload_bytes": 640128000,
+        "order_upload_bytes": 0,
+        "gpu_draw_ms": 425.11744,
+        "cpu_submission_ms": 0.8445000275969505,
+        "renderer": "AMD Radeon(TM) 610M",
+        "error": null,
+        "context_rebuilds": 0
+      },
+      "framebuffer_nonblack_pixels": 666064
+    },
+    {
+      "count": 10000000,
+      "placements": 10000000,
+      "scene": "overlap",
+      "mathematical_generation_s": 13.273988700006157,
+      "render_conversion_s": 3.7320454998407513,
+      "initial_upload_completed_s": 0.40616490016691387,
+      "authoritative_array_bytes": 5070000008,
+      "process_memory": {
+        "working_set_bytes": 7236046848,
+        "private_bytes": 8008761344,
+        "process_lifetime_peak_working_set_bytes": 9770647552
+      },
+      "renderer": "AMD Radeon(TM) 610M",
+      "static": {
+        "frames": 12,
+        "duration_s": 6.734706999734044,
+        "mean_fps": 1.7818147100495811,
+        "median_ms": 574.6622500009835,
+        "p95_ms": 578.6258198786527,
+        "p99_ms": 578.7902039010078,
+        "gpu_draw_last_completed_ms": 570.33572,
+        "submitted_visible_candidates": 10000000,
+        "culled": 0
+      },
+      "moving": {
+        "frames": 12,
+        "duration_s": 8.352456500288099,
+        "mean_fps": 1.436703082450784,
+        "median_ms": 691.836699959822,
+        "p95_ms": 758.8441750733182,
+        "p99_ms": 763.9101150771603,
+        "gpu_draw_last_completed_ms": 426.6781,
+        "submitted_visible_candidates": 10000000,
+        "culled": 0
+      },
+      "append_with_growth_completed_ms": 585.2504000067711,
+      "append_attribute_upload_bytes": 64000,
+      "first_frame_after_growth_ms": 666.4817999117076,
+      "headroom_append_completed_ms": 2.023800043389201,
+      "first_frame_after_headroom_ms": 890.0967000517994,
+      "statistics_after_append": {
+        "backend": "OpenGL planar surfels / GPU radix sort",
+        "count": 10002000,
+        "resident_count": 10002000,
+        "visible_count": 10002000,
+        "culled_count": 0,
+        "gpu_buffer_bytes": 1685009808,
+        "cpu_render_cache_bytes": 1280000000,
+        "attribute_upload_bytes": 640128000,
+        "order_upload_bytes": 0,
+        "gpu_draw_ms": 423.11136,
+        "cpu_submission_ms": 0.8435000199824572,
+        "renderer": "AMD Radeon(TM) 610M",
+        "error": null,
+        "context_rebuilds": 0
+      },
+      "framebuffer_nonblack_pixels": 520268
+    }
+  ],
+  "persistence": []
+}
