@@ -2,7 +2,8 @@
 
 COMP 5115 Geometry Processing. Paint flattened mathematical Gaussians onto a
 triangle mesh and compare fixed, surface-aligned, curvature-adaptive and subdivided
-representations. The revised implementation scope is in [SPECIFICATION.md](SPECIFICATION.md).
+representations. The geometry foundation is in [SPECIFICATION.md](SPECIFICATION.md);
+the active rendering migration is governed by [RENDERER_MIGRATION.md](RENDERER_MIGRATION.md).
 
 SuGaR (Guédon and Lepetit, CVPR 2024) and 2D Gaussian Splatting (Huang et al.,
 SIGGRAPH 2024) motivate the geometry. This demonstration uses a known mesh; it
@@ -10,6 +11,23 @@ does not reconstruct photographs, train a model, or reproduce either rendering
 pipeline.
 
 ## Status
+
+Rendering migration **R1 investigation is complete at a stable prototype boundary**.
+[Architecture decision, evidence and remaining work](docs/RENDERER_DECISION.md):
+select compact OpenGL instanced planar surfels in VTK's context for continued
+development. GPU opacity, perspective orientation, mesh fragment depth, sorted
+alpha, incremental buffers and Qt embedding have focused framebuffer tests.
+The isolated prototype rendered 3,000,000 primitives at 1920×1080; the application
+still uses the legacy renderer. GPU ordering, production context lifecycle and
+RTX-owned context measurements must be validated before promotion. R2–R7 and
+million-record mathematical storage/persistence remain pending.
+
+All recorded rendering benchmarks actually used the **Radeon 610M**, although the
+RTX 5080 is present. At one million sphere surfels, the prototype measured 56.37 ms
+static / 146.69 ms moving-camera median frames; at three million, 153.37 / 459.56 ms.
+CPU sorting alone took 87.88 / 302.18 ms during camera movement. These short R1
+experiments identify bottlenecks, not sustained target FPS or completed migration.
+Existing application behavior, geometry, native format and export remain intact.
 
 Revised milestones A–F have implementations: cached signed principal curvature,
 anisotropic adaptation, bounded surface-projected subdivision, footprint-aware
@@ -44,6 +62,22 @@ NumPy, PyVista, VTK, PySide6 and PyVistaQt; pytest is a development dependency.
 PySide6 supplies conventional desktop controls/file dialogs and PyVistaQt embeds
 the existing VTK renderer. No browser interface or backend service is used. Use
 `uv add` for dependency changes.
+
+The optional `gpu-prototype` extra adds PyOpenGL 3.1.10 for isolated R1 tools/tests;
+the normal application does not import it. No CUDA/PyTorch/compiler dependency
+was added. Reproduce the investigation with:
+
+```powershell
+uv sync --locked --extra gpu-prototype
+uv run --extra gpu-prototype python tools/probe_rendering.py --output docs/rendering-capabilities.json
+uv run --extra gpu-prototype python tools/investigate_renderer.py --counts 1000 10000 --output docs/rendering-r1-baseline.json
+uv run --extra gpu-prototype python tools/investigate_renderer.py --counts 100000 500000 1000000 3000000 --backends planar-gl --output docs/rendering-r1-scale.json
+uv run --extra gpu-prototype python -m pytest
+```
+
+The [decision document](docs/RENDERER_DECISION.md) records the exact protocol,
+memory accounting, candidate comparison, limitations and additional commands.
+Confirm the reported OpenGL device before attributing results to the RTX.
 
 In the restricted agent workspace, uv's global cache and pytest's default
 Windows temporary directory were inaccessible. Verification used the existing
@@ -225,6 +259,12 @@ saving. Every record includes `centre`, `orientation`, `scales`, derived
 
 ## Rendering and measured performance
 
+The following describes the **unchanged production renderer**. R1's isolated
+prototype uses 64-byte surfel records plus four-byte ordering indices instead of
+40,540 bytes per primitive of dense CPU geometry. Its three-million benchmark
+submits all instances without opacity/size culling; per-primitive visibility counts
+are not instrumented. No native million-Gaussian round trip has been verified.
+
 Each Gaussian retains a finite, positive-definite 3D covariance but is visualized
 as an oriented planar 25×25 grid spanning rectangular ±3 standard deviations.
 RGBA samples use Gaussian falloff; VTK interpolates between them. All patches
@@ -266,9 +306,13 @@ uv run python tools/benchmark.py --output docs/performance.json
 
 ## Verification and manual acceptance
 
-The baseline had **159 passing tests**; the final suite has **205 passing tests**. The changed-file report
-are recorded in [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md). All original
-tests are preserved. Added tests cover signed analytic curvature/directions,
+The A–F baseline had **159 passing tests** and ended with **205 passing tests**;
+its changed-file report is [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md).
+The rendering R1 baseline was **205 passed**; the final suite with the optional
+prototype extra is **214 passed in 37.43 s**. Nine new tests verify compact
+rendering attributes and actual GPU pixels, depth, alpha, perspective, buffer
+growth, resource release and Qt embedding/resize. Without the extra, GPU tests
+explicitly skip. All original tests remain. A–F tests cover signed curvature/directions,
 rectangular adaptation, scale floors, child projection/limits/opacity/provenance,
 directional/group sampling, persistence/export and transactional load safety,
 explicit rebuilds, Qt controls/focus/shortcuts/save guards and render coalescing.
@@ -295,10 +339,13 @@ Manual acceptance still required:
    Test sustained high-count responsiveness and large-mesh preprocessing/loading.
 
 Sharp-feature estimation, mesh repair, guaranteed outward normals, animated mesh
-binding, Linux validation, undo/redo, erasing, full coverage metrics and synchronized
-GPU/FPS benchmarks remain unimplemented. Next: complete manual acceptance, then
-conduct the separately authorized experimental evaluation with coverage, error,
-counts, timings and reference meshes. No academic results are claimed here.
+binding, Linux validation, undo/redo, erasing and full coverage metrics remain
+unimplemented. R1 now provides synchronized experimental frame/draw measurements;
+production GPU timing, sustained RTX performance and scalable storage/persistence
+remain pending. Next: validate the rendering architecture's GPU ordering/device
+and context-lifecycle gates before R2–R7. Physical desktop acceptance and the
+separate geometry experimental evaluation remain outstanding. No academic results
+are claimed here.
 
 ## Repository structure
 
@@ -313,5 +360,7 @@ counts, timings and reference meshes. No academic results are claimed here.
 - `desktop.py`: normal application entry point's Qt shell and embedded viewport.
 - `tests/`: numerical, persistence, rendering and scripted desktop checks.
 - `tools/benchmark.py`, `docs/`: reproducible targeted benchmark and implementation report.
+- `tools/probe_rendering.py`, `tools/investigate_renderer.py`, `tools/rendering_prototypes.py`:
+  isolated R1 backend investigation, framebuffer experiments and scale benchmarks.
 
 Package modules are under `src/gaussianpaintbrush/`. No commits or pushes are automatic.

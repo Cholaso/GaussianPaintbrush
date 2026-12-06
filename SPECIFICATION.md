@@ -1,9 +1,21 @@
 ﻿# Surface-Aligned Gaussian Paintbrush — revised specification
 
 COMP 5115 Geometry Processing. This revision supersedes the original Phase 1-only
-execution scope. The current authorized task is milestones A–F below; full
-experimental evaluation remains a later task. The scope revision supplied on
-2026-12-06 takes precedence over earlier proposals and phase descriptions.
+execution scope. Milestones A–F below describe the implemented geometry/desktop
+foundation. The active rendering task is governed by
+[RENDERER_MIGRATION.md](RENDERER_MIGRATION.md), which takes precedence over older
+rendering, storage and dependency constraints here. Full geometry experimental
+evaluation remains a later task.
+
+Rendering migration R1 has isolated GPU surfel prototypes and recorded baseline/
+scaling evidence; see [the architecture decision](docs/RENDERER_DECISION.md).
+The selected development direction is compact OpenGL instanced planar surfels in
+the VTK context, analytic GPU opacity, persistent incremental buffers and shared
+mesh depth. The application still uses its original renderer. GPU ordering,
+production context ownership and target RTX measurements remain validation gates.
+R2–R7, compact authoritative storage and million-record persistence are pending.
+Interactive multi-million rendering is an objective, not an achieved application
+capability. Preserve all Gaussian mathematics and existing functionality.
 
 ## Objectives and constraints
 
@@ -17,7 +29,9 @@ neural rendering, differentiable rasterization, or full 3DGS/SuGaR optimization.
 Priorities, in order: mathematical correctness, preservation of working features,
 geometric fidelity, reliable persistence, responsiveness, usability,
 maintainability, and visual presentation. Reuse the existing numerical geometry,
-mesh picking, stroke sampler, immutable Gaussian records, and batched VTK renderer.
+mesh picking and stroke sampler. Immutable Gaussian records and the batched VTK
+renderer remain the current implementation; the rendering migration authorizes
+their incremental replacement with scalable storage and a GPU backend.
 Avoid an uncontrolled rewrite, unnecessary dependencies, and unrelated features.
 
 Native Windows, PowerShell, Python 3.12, uv. pyproject.toml and uv.lock are the
@@ -162,11 +176,16 @@ comparisons explicitly allow different final counts and child centres.
 
 ## Rendering and performance
 
-Preserve oriented Gaussian-opacity patches (not camera-facing billboards or
-uniform-alpha shapes), three-sigma support, and one non-pickable batched actor.
+Preserve oriented Gaussian-opacity patches (not isotropic camera-facing sprites or
+uniform-alpha shapes) and three-sigma support. The current renderer uses one
+non-pickable batched actor; the selected GPU direction uses compact instanced
+surfels without CPU tessellation, behind an independent backend interface.
 Rendering depth bias must not change mathematical centres/covariance. Document
 planar projection, mesh occlusion, finite support, transparency ordering, and
-normal thickness visualization approximations. No full 3DGS rasterizer.
+normal thickness visualization approximations. GPU opacity, visibility processing,
+appropriate transparency ordering, incremental uploads and million-scale storage/
+persistence must meet RENDERER_MIGRATION.md. This remains a known-mesh painting
+application without a 3DGS training/reconstruction pipeline.
 
 Profile before optimizing. Separate costs of preprocessing, picking, projection,
 placement, geometry generation/buffer updates, rendering, transparency and GUI.

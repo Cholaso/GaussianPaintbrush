@@ -1,0 +1,99 @@
+{
+  "milestone": "R1 investigation, not production scalability acceptance",
+  "semantics": {
+    "planar-gl": {
+      "falloff_max_error": 0.0018552751446104243,
+      "peak": [
+        0.6,
+        0.6,
+        0.6
+      ],
+      "support_outside": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "tilted_width_height_ratio": 1.0,
+      "mesh_crossing_left": 0.0,
+      "mesh_crossing_right": 0.48627450980392156,
+      "behind_opaque_mesh_max": 0.0,
+      "overlap_rgb": [
+        0.3764705882352941,
+        0.0,
+        0.25098039215686274
+      ],
+      "overlap_expected_rgb": [
+        0.375,
+        0,
+        0.25
+      ],
+      "reverse_camera_overlap_rgb": [
+        0.5019607843137255,
+        0.0,
+        0.12549019607843137
+      ],
+      "reverse_camera_expected_rgb": [
+        0.5,
+        0,
+        0.125
+      ],
+      "edge_on_lit_pixels": 0,
+      "near_plane_lit_pixels": 1043,
+      "near_plane_finite": true,
+      "partially_outside_lit_pixels": 3266,
+      "gl_errors": []
+    },
+    "vtk-anisotropic": {
+      "falloff_max_error": 0.0018552751446104243,
+      "peak": [
+        0.6,
+        0.6,
+        0.6
+      ],
+      "support_outside": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "tilted_width_height_ratio": 1.0,
+      "mesh_crossing_left": 0.48627450980392156,
+      "mesh_crossing_right": 0.48627450980392156,
+      "behind_opaque_mesh_max": 0.0,
+      "overlap_rgb": [
+        0.5019607843137255,
+        0.0,
+        0.12549019607843137
+      ],
+      "overlap_expected_rgb": [
+        0.375,
+        0,
+        0.25
+      ],
+      "reverse_camera_overlap_rgb": [
+        0.5019607843137255,
+        0.0,
+        0.12549019607843137
+      ],
+      "reverse_camera_expected_rgb": [
+        0.5,
+        0,
+        0.125
+      ],
+      "edge_on_lit_pixels": 60,
+      "near_plane_lit_pixels": 0,
+      "near_plane_finite": true,
+      "partially_outside_lit_pixels": 0
+    }
+  },
+  "protocol": {
+    "warmup_frames": 3,
+    "measured_frames": 12,
+    "camera": "45 degree perspective, eye (0,0,3), target origin; azimuth +2 degrees/frame",
+    "vsync": "offscreen, no intentional frame limiter; driver override unknown",
+    "completion": "glFinish each frame; prototype GL_TIME_ELAPSED wraps only instanced draw; legacy query spans VTK render and CPU submission gaps",
+    "quality": "rectangular 3 sigma, no opacity/projected-size culling; opaque mesh absent in timing scenes",
+    "dataset": "seed 5115, radius-one sphere; overlap compresses x/y and uses positive-z cap",
+    "save_load": "not benchmarked: production object/JSON path unchanged"
+  },
+  "benchmarks": []
+}
