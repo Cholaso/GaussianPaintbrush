@@ -1,0 +1,766 @@
+{
+  "schema_version": 1,
+  "environment": {
+    "python": "3.12.10 (tags/v3.12.10:0cc8128, Apr  8 2025, 12:21:36) [MSC v.1943 64 bit (AMD64)]",
+    "platform": "Windows-10-10.0.19045-SP0",
+    "machine": "AMD64",
+    "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+    "logical_cpus": 20,
+    "packages": {
+      "gaussianpaintbrush": "0.1.0",
+      "numpy": "2.5.5",
+      "vtk": "9.7.2",
+      "pyvista": "0.49.3",
+      "pyopengl": "3.1.10",
+      "matplotlib": "3.11.2",
+      "pillow": "13.0.0"
+    },
+    "git_commit": "712fb760692b384eaac90635c3d0272feb171fbd",
+    "git_dirty": true
+  },
+  "seeds": [
+    5115,
+    5116,
+    5117,
+    5118,
+    5119
+  ],
+  "cases": [
+    {
+      "dataset": "sphere",
+      "placement_sampling": "uniform",
+      "comparison": "equal_placements",
+      "target_count": 48,
+      "strategy": "fixed orientation",
+      "construction_tolerance_fraction": null,
+      "measurements": [
+        {
+          "seed": 5115,
+          "run_id": "run-00001",
+          "coverage": 0.043,
+          "rms_over_diagonal": 0.054454530724294,
+          "original_placements": 48,
+          "final_gaussians": 48,
+          "construction_seconds": 0.016625100004603155,
+          "mean_silhouette_iou": null
+        },
+        {
+          "seed": 5116,
+          "run_id": "run-00001",
+          "coverage": 0.045,
+          "rms_over_diagonal": 0.052954619721288676,
+          "original_placements": 48,
+          "final_gaussians": 48,
+          "construction_seconds": 0.020324400000390597,
+          "mean_silhouette_iou": null
+        },
+        {
+          "seed": 5117,
+          "run_id": "run-00001",
+          "coverage": 0.042333333333333334,
+          "rms_over_diagonal": 0.05460583351556132,
+          "original_placements": 48,
+          "final_gaussians": 48,
+          "construction_seconds": 0.01650070000323467,
+          "mean_silhouette_iou": null
+        },
+        {
+          "seed": 5118,
+          "run_id": "run-00001",
+          "coverage": 0.058333333333333334,
+          "rms_over_diagonal": 0.05372925721626091,
+          "original_placements": 48,
+          "final_gaussians": 48,
+          "construction_seconds": 0.01890740000817459,
+          "mean_silhouette_iou": null
+        },
+        {
+          "seed": 5119,
+          "run_id": "run-00001",
+          "coverage": 0.044333333333333336,
+          "rms_over_diagonal": 0.05804172270652798,
+          "original_placements": 48,
+          "final_gaussians": 48,
+          "construction_seconds": 0.016568499995628372,
+          "mean_silhouette_iou": null
+        }
+      ],
+      "summary": {
+        "coverage": {
+          "n": 5,
+          "mean": 0.0466,
+          "sample_std": 0.006643292356454993
+        },
+        "rms_over_diagonal": {
+          "n": 5,
+          "mean": 0.054757192776786576,
+          "sample_std": 0.0019499084555656065
+        },
+        "original_placements": {
+          "n": 5,
+          "mean": 48,
+          "sample_std": 0.0
+        },
+        "final_gaussians": {
+          "n": 5,
+          "mean": 48,
+          "sample_std": 0.0
+        },
+        "construction_seconds": {
+          "n": 5,
+          "mean": 0.017785220002406277,
+          "sample_std": 0.0017452077698642352
+        },
+        "mean_silhouette_iou": {
+          "n": 0,
+          "mean": null,
+          "sample_std": null
+        }
+      }
+    },
+    {
+      "dataset": "sphere",
+      "placement_sampling": "uniform",
+      "comparison": "equal_placements",
+      "target_count": 48,
+      "strategy": "surface aligned",
+      "construction_tolerance_fraction": null,
+      "measurements": [
+        {
+          "seed": 5115,
+          "run_id": "run-00002",
+          "coverage": 0.36966666666666664,
+          "rms_over_diagonal": 0.01747471203437463,
+          "original_placements": 48,
+          "final_gaussians": 48,
+          "construction_seconds": 0.01931279999553226,
+          "mean_silhouette_iou": null
+        },
+        {
+          "seed": 5116,
+          "run_id": "run-00002",
+          "coverage": 0.318,
+          "rms_over_diagonal": 0.017442926333892727,
+          "original_placements": 48,
+          "final_gaussians": 48,
+          "construction_seconds": 0.022916400004760362,
+          "mean_silhouette_iou": null
+        },
+        {
+          "seed": 5117,
+          "run_id": "run-00002",
+          "coverage": 0.34,
+          "rms_over_diagonal": 0.01714491267779748,
+          "original_placements": 48,
+          "final_gaussians": 48,
+          "construction_seconds": 0.0180664999934379,
+          "mean_silhouette_iou": null
+        },
+        {
+          "seed": 5118,
+          "run_id": "run-00002",
+          "coverage": 0.339,
+          "rms_over_diagonal": 0.01760954359619197,
+          "original_placements": 48,
+          "final_gaussians": 48,
+          "construction_seconds": 0.018552199995610863,
+          "mean_silhouette_iou": null
+        },
+        {
+          "seed": 5119,
+          "run_id": "run-00002",
+          "coverage": 0.32233333333333336,
+          "rms_over_diagonal": 0.01751028986227283,
+          "original_placements": 48,
+          "final_gaussians": 48,
+          "construction_seconds": 0.01774739999382291,
+          "mean_silhouette_iou": null
+        }
+      ],
+      "summary": {
+        "coverage": {
+          "n": 5,
+          "mean": 0.3378,
+          "sample_std": 0.020328687993954625
+        },
+        "rms_over_diagonal": {
+          "n": 5,
+          "mean": 0.01743647690090593,
+          "sample_std": 0.00017458067697846547
+        },
+        "original_placements": {
+          "n": 5,
+          "mean": 48,
+          "sample_std": 0.0
+        },
+        "final_gaussians": {
+          "n": 5,
+          "mean": 48,
+          "sample_std": 0.0
+        },
+        "construction_seconds": {
+          "n": 5,
+          "mean": 0.01931905999663286,
+          "sample_std": 0.0020957093255561674
+        },
+        "mean_silhouette_iou": {
+          "n": 0,
+          "mean": null,
+          "sample_std": null
+        }
+      }
+    },
+    {
+      "dataset": "sphere",
+      "placement_sampling": "uniform",
+      "comparison": "equal_placements",
+      "target_count": 48,
+      "strategy": "curvature adaptive",
+      "construction_tolerance_fraction": 0.005,
+      "measurements": [
+        {
+          "seed": 5115,
+          "run_id": "run-00003",
+          "coverage": 0.207,
+          "rms_over_diagonal": 0.0015466215644453836,
+          "original_placements": 48,
+          "final_gaussians": 48,
+          "construction_seconds": 0.023668200010433793,
+          "mean_silhouette_iou": null
+        },
+        {
+          "seed": 5116,
+          "run_id": "run-00003",
+          "coverage": 0.173,
+          "rms_over_diagonal": 0.0015636944751711572,
+          "original_placements": 48,
+          "final_gaussians": 48,
+          "construction_seconds": 0.031333799997810274,
+          "mean_silhouette_iou": null
+        },
+        {
+          "seed": 5117,
+          "run_id": "run-00003",
+          "coverage": 0.18366666666666667,
+          "rms_over_diagonal": 0.0014580624856667104,
+          "original_placements": 48,
+          "final_gaussians": 48,
+          "construction_seconds": 0.023570099991047755,
+          "mean_silhouette_iou": null
+        },
+        {
+          "seed": 5118,
+          "run_id": "run-00003",
+          "coverage": 0.18633333333333332,
+          "rms_over_diagonal": 0.0015387389784475138,
+          "original_placements": 48,
+          "final_gaussians": 48,
+          "construction_seconds": 0.024904999998398125,
+          "mean_silhouette_iou": null
+        },
+        {
+          "seed": 5119,
+          "run_id": "run-00003",
+          "coverage": 0.17833333333333334,
+          "rms_over_diagonal": 0.0014990496458597328,
+          "original_placements": 48,
+          "final_gaussians": 48,
+          "construction_seconds": 0.038242600014200434,
+          "mean_silhouette_iou": null
+        }
+      ],
+      "summary": {
+        "coverage": {
+          "n": 5,
+          "mean": 0.18566666666666667,
+          "sample_std": 0.012978614889287853
+        },
+        "rms_over_diagonal": {
+          "n": 5,
+          "mean": 0.0015212334299180995,
+          "sample_std": 4.253419342374358e-05
+        },
+        "original_placements": {
+          "n": 5,
+          "mean": 48,
+          "sample_std": 0.0
+        },
+        "final_gaussians": {
+          "n": 5,
+          "mean": 48,
+          "sample_std": 0.0
+        },
+        "construction_seconds": {
+          "n": 5,
+          "mean": 0.028343940002378075,
+          "sample_std": 0.0063914226526446336
+        },
+        "mean_silhouette_iou": {
+          "n": 0,
+          "mean": null,
+          "sample_std": null
+        }
+      }
+    },
+    {
+      "dataset": "sphere",
+      "placement_sampling": "uniform",
+      "comparison": "equal_placements",
+      "target_count": 48,
+      "strategy": "curvature adaptive subdivision",
+      "construction_tolerance_fraction": 0.005,
+      "measurements": [
+        {
+          "seed": 5115,
+          "run_id": "run-00004",
+          "coverage": 0.8853333333333333,
+          "rms_over_diagonal": 0.0015017214540829636,
+          "original_placements": 48,
+          "final_gaussians": 768,
+          "construction_seconds": 1.4096943000040483,
+          "mean_silhouette_iou": null
+        },
+        {
+          "seed": 5116,
+          "run_id": "run-00004",
+          "coverage": 0.903,
+          "rms_over_diagonal": 0.0014577002710535836,
+          "original_placements": 48,
+          "final_gaussians": 768,
+          "construction_seconds": 1.5294064999907278,
+          "mean_silhouette_iou": null
+        },
+        {
+          "seed": 5117,
+          "run_id": "run-00004",
+          "coverage": 0.9186666666666666,
+          "rms_over_diagonal": 0.0015188261075684568,
+          "original_placements": 48,
+          "final_gaussians": 768,
+          "construction_seconds": 1.4441806999966502,
+          "mean_silhouette_iou": null
+        },
+        {
+          "seed": 5118,
+          "run_id": "run-00004",
+          "coverage": 0.8863333333333333,
+          "rms_over_diagonal": 0.0014677238557757094,
+          "original_placements": 48,
+          "final_gaussians": 768,
+          "construction_seconds": 1.4147939999966184,
+          "mean_silhouette_iou": null
+        },
+        {
+          "seed": 5119,
+          "run_id": "run-00004",
+          "coverage": 0.7576666666666667,
+          "rms_over_diagonal": 0.001466112380594011,
+          "original_placements": 48,
+          "final_gaussians": 768,
+          "construction_seconds": 1.4081709000020055,
+          "mean_silhouette_iou": null
+        }
+      ],
+      "summary": {
+        "coverage": {
+          "n": 5,
+          "mean": 0.8702,
+          "sample_std": 0.06437761860909251
+        },
+        "rms_over_diagonal": {
+          "n": 5,
+          "mean": 0.001482416813814945,
+          "sample_std": 2.6414630662664766e-05
+        },
+        "original_placements": {
+          "n": 5,
+          "mean": 48,
+          "sample_std": 0.0
+        },
+        "final_gaussians": {
+          "n": 5,
+          "mean": 768,
+          "sample_std": 0.0
+        },
+        "construction_seconds": {
+          "n": 5,
+          "mean": 1.4412492799980101,
+          "sample_std": 0.05140541431985616
+        },
+        "mean_silhouette_iou": {
+          "n": 0,
+          "mean": null,
+          "sample_std": null
+        }
+      }
+    },
+    {
+      "dataset": "torus",
+      "placement_sampling": "uniform",
+      "comparison": "equal_placements",
+      "target_count": 48,
+      "strategy": "fixed orientation",
+      "construction_tolerance_fraction": null,
+      "measurements": [
+        {
+          "seed": 5115,
+          "run_id": "run-00005",
+          "coverage": 0.21766666666666667,
+          "rms_over_diagonal": 0.04273104024028979,
+          "original_placements": 48,
+          "final_gaussians": 48,
+          "construction_seconds": 0.01733010000316426,
+          "mean_silhouette_iou": null
+        },
+        {
+          "seed": 5116,
+          "run_id": "run-00005",
+          "coverage": 0.216,
+          "rms_over_diagonal": 0.04573963426230597,
+          "original_placements": 48,
+          "final_gaussians": 48,
+          "construction_seconds": 0.017446799989556894,
+          "mean_silhouette_iou": null
+        },
+        {
+          "seed": 5117,
+          "run_id": "run-00005",
+          "coverage": 0.27366666666666667,
+          "rms_over_diagonal": 0.041357622302893506,
+          "original_placements": 48,
+          "final_gaussians": 48,
+          "construction_seconds": 0.01790019999316428,
+          "mean_silhouette_iou": null
+        },
+        {
+          "seed": 5118,
+          "run_id": "run-00005",
+          "coverage": 0.15366666666666667,
+          "rms_over_diagonal": 0.045413832933673355,
+          "original_placements": 48,
+          "final_gaussians": 48,
+          "construction_seconds": 0.018241500001749955,
+          "mean_silhouette_iou": null
+        },
+        {
+          "seed": 5119,
+          "run_id": "run-00005",
+          "coverage": 0.17333333333333334,
+          "rms_over_diagonal": 0.0438355896844995,
+          "original_placements": 48,
+          "final_gaussians": 48,
+          "construction_seconds": 0.01732590000028722,
+          "mean_silhouette_iou": null
+        }
+      ],
+      "summary": {
+        "coverage": {
+          "n": 5,
+          "mean": 0.20686666666666667,
+          "sample_std": 0.04641395862836476
+        },
+        "rms_over_diagonal": {
+          "n": 5,
+          "mean": 0.043815543884732425,
+          "sample_std": 0.0018353868908490927
+        },
+        "original_placements": {
+          "n": 5,
+          "mean": 48,
+          "sample_std": 0.0
+        },
+        "final_gaussians": {
+          "n": 5,
+          "mean": 48,
+          "sample_std": 0.0
+        },
+        "construction_seconds": {
+          "n": 5,
+          "mean": 0.01764889999758452,
+          "sample_std": 0.0004065505198177834
+        },
+        "mean_silhouette_iou": {
+          "n": 0,
+          "mean": null,
+          "sample_std": null
+        }
+      }
+    },
+    {
+      "dataset": "torus",
+      "placement_sampling": "uniform",
+      "comparison": "equal_placements",
+      "target_count": 48,
+      "strategy": "surface aligned",
+      "construction_tolerance_fraction": null,
+      "measurements": [
+        {
+          "seed": 5115,
+          "run_id": "run-00006",
+          "coverage": 0.3963333333333333,
+          "rms_over_diagonal": 0.02907471954859422,
+          "original_placements": 48,
+          "final_gaussians": 48,
+          "construction_seconds": 0.01795940000738483,
+          "mean_silhouette_iou": null
+        },
+        {
+          "seed": 5116,
+          "run_id": "run-00006",
+          "coverage": 0.399,
+          "rms_over_diagonal": 0.029327841498284494,
+          "original_placements": 48,
+          "final_gaussians": 48,
+          "construction_seconds": 0.01736680000612978,
+          "mean_silhouette_iou": null
+        },
+        {
+          "seed": 5117,
+          "run_id": "run-00006",
+          "coverage": 0.399,
+          "rms_over_diagonal": 0.029585593524187884,
+          "original_placements": 48,
+          "final_gaussians": 48,
+          "construction_seconds": 0.018494700008886866,
+          "mean_silhouette_iou": null
+        },
+        {
+          "seed": 5118,
+          "run_id": "run-00006",
+          "coverage": 0.3466666666666667,
+          "rms_over_diagonal": 0.02983652990637467,
+          "original_placements": 48,
+          "final_gaussians": 48,
+          "construction_seconds": 0.017402600002242252,
+          "mean_silhouette_iou": null
+        },
+        {
+          "seed": 5119,
+          "run_id": "run-00006",
+          "coverage": 0.345,
+          "rms_over_diagonal": 0.029320657763028377,
+          "original_placements": 48,
+          "final_gaussians": 48,
+          "construction_seconds": 0.018756100005703047,
+          "mean_silhouette_iou": null
+        }
+      ],
+      "summary": {
+        "coverage": {
+          "n": 5,
+          "mean": 0.3772,
+          "sample_std": 0.028660464445333447
+        },
+        "rms_over_diagonal": {
+          "n": 5,
+          "mean": 0.02942906844809393,
+          "sample_std": 0.00029072661299373904
+        },
+        "original_placements": {
+          "n": 5,
+          "mean": 48,
+          "sample_std": 0.0
+        },
+        "final_gaussians": {
+          "n": 5,
+          "mean": 48,
+          "sample_std": 0.0
+        },
+        "construction_seconds": {
+          "n": 5,
+          "mean": 0.017995920006069355,
+          "sample_std": 0.0006276562424255413
+        },
+        "mean_silhouette_iou": {
+          "n": 0,
+          "mean": null,
+          "sample_std": null
+        }
+      }
+    },
+    {
+      "dataset": "torus",
+      "placement_sampling": "uniform",
+      "comparison": "equal_placements",
+      "target_count": 48,
+      "strategy": "curvature adaptive",
+      "construction_tolerance_fraction": 0.005,
+      "measurements": [
+        {
+          "seed": 5115,
+          "run_id": "run-00007",
+          "coverage": 0.19166666666666668,
+          "rms_over_diagonal": 0.0017425505771558587,
+          "original_placements": 48,
+          "final_gaussians": 48,
+          "construction_seconds": 0.026785599999129772,
+          "mean_silhouette_iou": null
+        },
+        {
+          "seed": 5116,
+          "run_id": "run-00007",
+          "coverage": 0.20533333333333334,
+          "rms_over_diagonal": 0.001977457658660109,
+          "original_placements": 48,
+          "final_gaussians": 48,
+          "construction_seconds": 0.026718799999798648,
+          "mean_silhouette_iou": null
+        },
+        {
+          "seed": 5117,
+          "run_id": "run-00007",
+          "coverage": 0.18966666666666668,
+          "rms_over_diagonal": 0.0018557390047738485,
+          "original_placements": 48,
+          "final_gaussians": 48,
+          "construction_seconds": 0.025824500000453554,
+          "mean_silhouette_iou": null
+        },
+        {
+          "seed": 5118,
+          "run_id": "run-00007",
+          "coverage": 0.15666666666666668,
+          "rms_over_diagonal": 0.001889638702177894,
+          "original_placements": 48,
+          "final_gaussians": 48,
+          "construction_seconds": 0.02495910000288859,
+          "mean_silhouette_iou": null
+        },
+        {
+          "seed": 5119,
+          "run_id": "run-00007",
+          "coverage": 0.18133333333333335,
+          "rms_over_diagonal": 0.001785151556526362,
+          "original_placements": 48,
+          "final_gaussians": 48,
+          "construction_seconds": 0.026992300001438707,
+          "mean_silhouette_iou": null
+        }
+      ],
+      "summary": {
+        "coverage": {
+          "n": 5,
+          "mean": 0.18493333333333334,
+          "sample_std": 0.01799907405025788
+        },
+        "rms_over_diagonal": {
+          "n": 5,
+          "mean": 0.0018501074998588144,
+          "sample_std": 9.16518670658887e-05
+        },
+        "original_placements": {
+          "n": 5,
+          "mean": 48,
+          "sample_std": 0.0
+        },
+        "final_gaussians": {
+          "n": 5,
+          "mean": 48,
+          "sample_std": 0.0
+        },
+        "construction_seconds": {
+          "n": 5,
+          "mean": 0.026256060000741856,
+          "sample_std": 0.0008521941570332192
+        },
+        "mean_silhouette_iou": {
+          "n": 0,
+          "mean": null,
+          "sample_std": null
+        }
+      }
+    },
+    {
+      "dataset": "torus",
+      "placement_sampling": "uniform",
+      "comparison": "equal_placements",
+      "target_count": 48,
+      "strategy": "curvature adaptive subdivision",
+      "construction_tolerance_fraction": 0.005,
+      "measurements": [
+        {
+          "seed": 5115,
+          "run_id": "run-00008",
+          "coverage": 0.871,
+          "rms_over_diagonal": 0.001995438131202662,
+          "original_placements": 48,
+          "final_gaussians": 768,
+          "construction_seconds": 1.8894549000106053,
+          "mean_silhouette_iou": null
+        },
+        {
+          "seed": 5116,
+          "run_id": "run-00008",
+          "coverage": 0.8773333333333333,
+          "rms_over_diagonal": 0.0019163847843923288,
+          "original_placements": 48,
+          "final_gaussians": 768,
+          "construction_seconds": 1.3787116000021342,
+          "mean_silhouette_iou": null
+        },
+        {
+          "seed": 5117,
+          "run_id": "run-00008",
+          "coverage": 0.8846666666666667,
+          "rms_over_diagonal": 0.001817583051681472,
+          "original_placements": 48,
+          "final_gaussians": 768,
+          "construction_seconds": 1.4030520000087563,
+          "mean_silhouette_iou": null
+        },
+        {
+          "seed": 5118,
+          "run_id": "run-00008",
+          "coverage": 0.8606666666666667,
+          "rms_over_diagonal": 0.0017971357656024255,
+          "original_placements": 48,
+          "final_gaussians": 768,
+          "construction_seconds": 1.4625393000023905,
+          "mean_silhouette_iou": null
+        },
+        {
+          "seed": 5119,
+          "run_id": "run-00008",
+          "coverage": 0.7473333333333333,
+          "rms_over_diagonal": 0.001875234747163434,
+          "original_placements": 48,
+          "final_gaussians": 768,
+          "construction_seconds": 1.3947811999969417,
+          "mean_silhouette_iou": null
+        }
+      ],
+      "summary": {
+        "coverage": {
+          "n": 5,
+          "mean": 0.8482,
+          "sample_std": 0.05706993760096273
+        },
+        "rms_over_diagonal": {
+          "n": 5,
+          "mean": 0.0018803552960084645,
+          "sample_std": 7.974059177868802e-05
+        },
+        "original_placements": {
+          "n": 5,
+          "mean": 48,
+          "sample_std": 0.0
+        },
+        "final_gaussians": {
+          "n": 5,
+          "mean": 768,
+          "sample_std": 0.0
+        },
+        "construction_seconds": {
+          "n": 5,
+          "mean": 1.5057078000041657,
+          "sample_std": 0.21685036017526682
+        },
+        "mean_silhouette_iou": {
+          "n": 0,
+          "mean": null,
+          "sample_std": null
+        }
+      }
+    }
+  ]
+}

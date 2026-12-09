@@ -56,6 +56,10 @@ limits, curvature-bin edges and silhouette framing. The CLI accepts the
 enum names `FIXED_ORIENTATION`, `SURFACE_ALIGNED`, `CURVATURE_ADAPTIVE` and
 `CURVATURE_ADAPTIVE_SUBDIVISION` via `--strategies`.
 
+The [final evaluation guide](FINAL_EVALUATION.md) contains the focused report
+configurations, boundary diagnostics, curvature quantiles and sign strata,
+isolated subdivision, and the five-seed and production-renderer results.
+
 ## Meshes and units
 
 The square plane spans `[-1, 1]²`. The unit sphere uses latitude/longitude
@@ -223,8 +227,8 @@ measure stored mathematical frames with shared experimental cameras.
 `config.json` records the options and streams. `summary.csv` contains one
 row per configuration. `results.json` includes detailed measurements,
 actual counts and budgets, curvature strata, timings, reported construction
-limitations, provenance, optional device details and Git HEAD when
-available. PNG and PDF figures show individual observations or
+limitations, provenance, optional device details, Git HEAD and working-tree
+status when available. PNG and PDF figures show individual observations or
 observation-bin pairs rather than averaging across budgets or tolerances.
 Synthetic and manual runs are identified in the data and figure names.
 
@@ -248,5 +252,6 @@ The adaptive footprint shrank the geometric error and lost coverage at
 primitive count. Its similar sampled P95 is subject to the deviation
 subsample of 256 out of 384 Gaussians. Silhouette IoU used four 192×192
 views and was verified offscreen on an NVIDIA GeForce RTX 4060 Ti. These
-are small-run observations. The full research sweep and real Stanford
-Bunny evaluation require running the supplied commands with the dataset.
+are small-run observations. The final evaluation guide includes the completed
+focused Stanford Bunny run. The full sweep can be reproduced with the supplied
+commands and local dataset.

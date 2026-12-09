@@ -1,0 +1,1008 @@
+{
+  "schema_version": 1,
+  "environment": {
+    "python": "3.12.10 (tags/v3.12.10:0cc8128, Apr  8 2025, 12:21:36) [MSC v.1943 64 bit (AMD64)]",
+    "platform": "Windows-10-10.0.19045-SP0",
+    "machine": "AMD64",
+    "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+    "logical_cpus": 20,
+    "packages": {
+      "gaussianpaintbrush": "0.1.0",
+      "numpy": "2.5.5",
+      "vtk": "9.7.2",
+      "pyvista": "0.49.3",
+      "pyopengl": "3.1.10",
+      "matplotlib": "3.11.2",
+      "pillow": "13.0.0"
+    },
+    "git_commit": "712fb760692b384eaac90635c3d0272feb171fbd",
+    "git_dirty": true
+  },
+  "datasets": [
+    {
+      "dataset": {
+        "name": "sphere",
+        "source": {
+          "kind": "procedural"
+        },
+        "mesh_resolution": {
+          "theta": 64,
+          "phi": 64
+        },
+        "original": {
+          "vertices": 3970,
+          "triangles": 7936,
+          "surface_area": 12.552378504711896,
+          "bounds_dimensions": [
+            1.9993783235549927,
+            1.9993783235549927,
+            2.0
+          ],
+          "bounds_diagonal": 3.4633838022089245
+        },
+        "evaluated": {
+          "vertices": 3970,
+          "triangles": 7936,
+          "surface_area": 1.0464651831559935,
+          "bounds_dimensions": [
+            0.5772904297467124,
+            0.5772904297467124,
+            0.5774699294731391
+          ],
+          "bounds_diagonal": 1.0
+        },
+        "mesh_sha256": "74ac861e5db80a36ba50dbb6ca6fe33687af75c0d49793c66b1320e38947cf5c",
+        "normalization": {
+          "enabled": true,
+          "origin": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale_divisor": 3.4633838022089245
+        }
+      },
+      "timings_seconds": {
+        "evaluation_setup": 0.7810017000010703,
+        "uniform_placement_setup": 0.03664869999920484,
+        "mesh_load_and_prepare": 1.490089300001273
+      },
+      "project_settings": null,
+      "curvature_stratification": {
+        "mode": "fixed",
+        "edges": [
+          0.25,
+          2.0,
+          5.0
+        ],
+        "requested_quantiles": null,
+        "gaussian_curvature_sign_epsilon": null
+      },
+      "evaluation_points_sha256": "71996b1d84edb30ab8bbfa11c22ef6ce02b219568a0f95c2106d622ce0b17a49"
+    },
+    {
+      "dataset": {
+        "name": "cylinder",
+        "source": {
+          "kind": "procedural"
+        },
+        "mesh_resolution": {
+          "azimuth": 64,
+          "height": 32,
+          "caps": false
+        },
+        "original": {
+          "vertices": 2112,
+          "triangles": 4096,
+          "surface_area": 12.561324627819014,
+          "bounds_dimensions": [
+            2.0,
+            2.0,
+            2.0
+          ],
+          "bounds_diagonal": 3.4641016151377544
+        },
+        "evaluated": {
+          "vertices": 2112,
+          "triangles": 4096,
+          "surface_area": 1.0467770523182511,
+          "bounds_dimensions": [
+            0.5773502691896258,
+            0.5773502691896258,
+            0.5773502691896258
+          ],
+          "bounds_diagonal": 1.0
+        },
+        "mesh_sha256": "2100cd912218fdb4c61281fa868d6cc7fb61f7061e1aeea2175ee0fa5201693a",
+        "normalization": {
+          "enabled": true,
+          "origin": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale_divisor": 3.4641016151377544
+        }
+      },
+      "timings_seconds": {
+        "evaluation_setup": 0.8950671999918995,
+        "uniform_placement_setup": 0.04848249998758547,
+        "mesh_load_and_prepare": 0.8027895999985049
+      },
+      "project_settings": null,
+      "curvature_stratification": {
+        "mode": "fixed",
+        "edges": [
+          0.25,
+          2.0,
+          5.0
+        ],
+        "requested_quantiles": null,
+        "gaussian_curvature_sign_epsilon": null
+      },
+      "evaluation_points_sha256": "a92c0fc8ab226b81ead07b7df150468e87f74fae96dc2237f36b5efa8f497933"
+    },
+    {
+      "dataset": {
+        "name": "torus",
+        "source": {
+          "kind": "procedural"
+        },
+        "mesh_resolution": {
+          "major": 64,
+          "minor": 32
+        },
+        "original": {
+          "vertices": 2048,
+          "triangles": 4096,
+          "surface_area": 13.781417419839757,
+          "bounds_dimensions": [
+            2.7,
+            2.7,
+            0.7
+          ],
+          "bounds_diagonal": 3.8820097887563345
+        },
+        "evaluated": {
+          "vertices": 2048,
+          "triangles": 4096,
+          "surface_area": 0.914493524873242,
+          "bounds_dimensions": [
+            0.6955160205469213,
+            0.6955160205469213,
+            0.1803189682899425
+          ],
+          "bounds_diagonal": 1.0
+        },
+        "mesh_sha256": "d89410c2878fc0261c33dcb4a6463a7156186c9497f5ba31528281e2461d1e66",
+        "normalization": {
+          "enabled": true,
+          "origin": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale_divisor": 3.8820097887563345
+        }
+      },
+      "timings_seconds": {
+        "evaluation_setup": 0.8859585000027437,
+        "uniform_placement_setup": 0.03637620000517927,
+        "mesh_load_and_prepare": 0.775633099998231
+      },
+      "project_settings": null,
+      "curvature_stratification": {
+        "mode": "fixed",
+        "edges": [
+          0.25,
+          2.0,
+          5.0
+        ],
+        "requested_quantiles": null,
+        "gaussian_curvature_sign_epsilon": null
+      },
+      "evaluation_points_sha256": "b47747503edb97a0efdb467ddee4f33f0f2302097253b10d2ec84ec89298ce7b"
+    }
+  ],
+  "runs": [
+    {
+      "original_placements": 100,
+      "final_gaussians": 100,
+      "original_requests_sha256": "3ecdeeca755e547f4764c03f1b85787a52c87216c813894b7ea139d96d81fb0f",
+      "coverage": {
+        "samples": 10000,
+        "footprint_only_count": 10000,
+        "footprint_only": 1.0,
+        "with_distance_count": 5634,
+        "with_distance": 0.5634,
+        "all_constraints_count": 5634,
+        "all_constraints": 0.5634,
+        "coverage": 0.5634,
+        "by_curvature": [
+          {
+            "lower": 0.0,
+            "upper": 0.25,
+            "samples": 0,
+            "footprint_only_count": 0,
+            "footprint_only": null,
+            "with_distance_count": 0,
+            "with_distance": null,
+            "all_constraints_count": 0,
+            "all_constraints": null
+          },
+          {
+            "lower": 0.25,
+            "upper": 2.0,
+            "samples": 0,
+            "footprint_only_count": 0,
+            "footprint_only": null,
+            "with_distance_count": 0,
+            "with_distance": null,
+            "all_constraints_count": 0,
+            "all_constraints": null
+          },
+          {
+            "lower": 2.0,
+            "upper": 5.0,
+            "samples": 10000,
+            "footprint_only_count": 10000,
+            "footprint_only": 1.0,
+            "with_distance_count": 5634,
+            "with_distance": 0.5634,
+            "all_constraints_count": 5634,
+            "all_constraints": 0.5634
+          },
+          {
+            "lower": 5.0,
+            "upper": null,
+            "samples": 0,
+            "footprint_only_count": 0,
+            "footprint_only": null,
+            "with_distance_count": 0,
+            "with_distance": null,
+            "all_constraints_count": 0,
+            "all_constraints": null
+          },
+          {
+            "unreliable": true,
+            "samples": 0,
+            "footprint_only_count": 0,
+            "footprint_only": null,
+            "with_distance_count": 0,
+            "with_distance": null,
+            "all_constraints_count": 0,
+            "all_constraints": null
+          }
+        ]
+      },
+      "deviation": {
+        "gaussians_total": 100,
+        "gaussians_evaluated": 100,
+        "footprint_samples": 3200,
+        "status": "measured",
+        "equal_gaussian": {
+          "world": {
+            "mean": 0.015183027805954777,
+            "rms": 0.017457052231607047,
+            "median": 0.015328877559802865,
+            "p95": 0.028569382235967805,
+            "p99": 0.029765276767223188,
+            "max_sampled": 0.030173632169517517
+          },
+          "normalized": {
+            "mean": 0.015183027805954777,
+            "rms": 0.017457052231607047,
+            "median": 0.015328877559802865,
+            "p95": 0.028569382235967805,
+            "p99": 0.029765276767223188,
+            "max_sampled": 0.030173632169517517
+          },
+          "normal_compatible_fraction": 1.0,
+          "different_component_fraction": 0.0,
+          "normal_displacement": {
+            "world": {
+              "mean": 0.015181535506382213,
+              "rms": 0.01745507994878935,
+              "median": 0.015328877559802865,
+              "p95": 0.028569382235967805,
+              "p99": 0.02974990072226636,
+              "max_sampled": 0.03014741463458972
+            },
+            "normalized": {
+              "mean": 0.015181535506382213,
+              "rms": 0.01745507994878935,
+              "median": 0.015328877559802865,
+              "p95": 0.028569382235967805,
+              "p99": 0.02974990072226636,
+              "max_sampled": 0.03014741463458972
+            }
+          },
+          "tangential_residual": {
+            "world": {
+              "mean": 6.328125557302457e-05,
+              "rms": 0.0002624054085350049,
+              "median": 1.569571639631825e-10,
+              "p95": 0.0005126505357353107,
+              "p99": 0.0014334199649170916,
+              "max_sampled": 0.0024687494446320284
+            },
+            "normalized": {
+              "mean": 6.328125557302457e-05,
+              "rms": 0.0002624054085350049,
+              "median": 1.569571639631825e-10,
+              "p95": 0.0005126505357353107,
+              "p99": 0.0014334199649170916,
+              "max_sampled": 0.0024687494446320284
+            }
+          },
+          "boundary_associated": {
+            "world": {
+              "mean": 0.0,
+              "rms": 0.0,
+              "median": 0.0,
+              "p95": 0.0,
+              "p99": 0.0,
+              "max_sampled": 0.0
+            },
+            "normalized": {
+              "mean": 0.0,
+              "rms": 0.0,
+              "median": 0.0,
+              "p95": 0.0,
+              "p99": 0.0,
+              "max_sampled": 0.0
+            },
+            "sample_count": 0,
+            "sample_fraction": 0.0,
+            "squared_distance_fraction": 0.0
+          }
+        },
+        "footprint_area": {
+          "world": {
+            "mean": 0.015183027805954782,
+            "rms": 0.017457052231607047,
+            "median": 0.015328877559802865,
+            "p95": 0.028569382235967805,
+            "p99": 0.029765276767223188,
+            "max_sampled": 0.030173632169517517
+          },
+          "normalized": {
+            "mean": 0.015183027805954782,
+            "rms": 0.017457052231607047,
+            "median": 0.015328877559802865,
+            "p95": 0.028569382235967805,
+            "p99": 0.029765276767223188,
+            "max_sampled": 0.030173632169517517
+          },
+          "normal_compatible_fraction": 1.0,
+          "different_component_fraction": 0.0,
+          "normal_displacement": {
+            "world": {
+              "mean": 0.015181535506382219,
+              "rms": 0.017455079948789354,
+              "median": 0.015328877559802865,
+              "p95": 0.028569382235967805,
+              "p99": 0.02974990072226636,
+              "max_sampled": 0.03014741463458972
+            },
+            "normalized": {
+              "mean": 0.015181535506382219,
+              "rms": 0.017455079948789354,
+              "median": 0.015328877559802865,
+              "p95": 0.028569382235967805,
+              "p99": 0.02974990072226636,
+              "max_sampled": 0.03014741463458972
+            }
+          },
+          "tangential_residual": {
+            "world": {
+              "mean": 6.328125557302458e-05,
+              "rms": 0.00026240540853500493,
+              "median": 1.569571639631825e-10,
+              "p95": 0.0005126505357353107,
+              "p99": 0.0014334199649170916,
+              "max_sampled": 0.0024687494446320284
+            },
+            "normalized": {
+              "mean": 6.328125557302458e-05,
+              "rms": 0.00026240540853500493,
+              "median": 1.569571639631825e-10,
+              "p95": 0.0005126505357353107,
+              "p99": 0.0014334199649170916,
+              "max_sampled": 0.0024687494446320284
+            }
+          },
+          "boundary_associated": {
+            "world": {
+              "mean": 0.0,
+              "rms": 0.0,
+              "median": 0.0,
+              "p95": 0.0,
+              "p99": 0.0,
+              "max_sampled": 0.0
+            },
+            "normalized": {
+              "mean": 0.0,
+              "rms": 0.0,
+              "median": 0.0,
+              "p95": 0.0,
+              "p99": 0.0,
+              "max_sampled": 0.0
+            },
+            "sample_count": 0,
+            "sample_fraction": 0.0,
+            "squared_distance_fraction": 0.0
+          }
+        }
+      },
+      "silhouette": {
+        "status": "disabled"
+      },
+      "artifacts": {},
+      "coverage_parameters": {
+        "support_sigma": 3.0,
+        "distance_fraction": 0.005,
+        "normal_angle_deg": 30.0,
+        "distance_world": 0.005,
+        "normal_agreement": "orientation-invariant"
+      },
+      "timings_seconds": {
+        "coverage": 0.03327539999736473,
+        "deviation": 0.022273199996561743,
+        "silhouette": null,
+        "construction": 0.0368818000133615,
+        "evaluation": 0.05554859999392647,
+        "construction_and_evaluation": 0.09243040000728797
+      },
+      "limitations_by_placement": {},
+      "adaptation_tolerance_world_range": null,
+      "request_strategy_counts": {
+        "fixed orientation": 0,
+        "surface aligned": 100,
+        "curvature adaptive": 0,
+        "curvature adaptive subdivision": 0
+      },
+      "id": "run-00001",
+      "experiment_kind": "synthetic",
+      "dataset": "sphere",
+      "placement_sampling": "uniform",
+      "comparison": "equal_placements",
+      "target_count": 100,
+      "strategy": "surface aligned",
+      "construction_tolerance_fraction": null
+    },
+    {
+      "original_placements": 100,
+      "final_gaussians": 100,
+      "original_requests_sha256": "f5daa3c265c106d3963d4214581311bb8e87dff0ac1d3e55a3c22dd7a014ba7d",
+      "coverage": {
+        "samples": 10000,
+        "footprint_only_count": 10000,
+        "footprint_only": 1.0,
+        "with_distance_count": 8920,
+        "with_distance": 0.892,
+        "all_constraints_count": 8920,
+        "all_constraints": 0.892,
+        "coverage": 0.892,
+        "by_curvature": [
+          {
+            "lower": 0.0,
+            "upper": 0.25,
+            "samples": 0,
+            "footprint_only_count": 0,
+            "footprint_only": null,
+            "with_distance_count": 0,
+            "with_distance": null,
+            "all_constraints_count": 0,
+            "all_constraints": null
+          },
+          {
+            "lower": 0.25,
+            "upper": 2.0,
+            "samples": 0,
+            "footprint_only_count": 0,
+            "footprint_only": null,
+            "with_distance_count": 0,
+            "with_distance": null,
+            "all_constraints_count": 0,
+            "all_constraints": null
+          },
+          {
+            "lower": 2.0,
+            "upper": 5.0,
+            "samples": 10000,
+            "footprint_only_count": 10000,
+            "footprint_only": 1.0,
+            "with_distance_count": 8920,
+            "with_distance": 0.892,
+            "all_constraints_count": 8920,
+            "all_constraints": 0.892
+          },
+          {
+            "lower": 5.0,
+            "upper": null,
+            "samples": 0,
+            "footprint_only_count": 0,
+            "footprint_only": null,
+            "with_distance_count": 0,
+            "with_distance": null,
+            "all_constraints_count": 0,
+            "all_constraints": null
+          },
+          {
+            "unreliable": true,
+            "samples": 0,
+            "footprint_only_count": 0,
+            "footprint_only": null,
+            "with_distance_count": 0,
+            "with_distance": null,
+            "all_constraints_count": 0,
+            "all_constraints": null
+          }
+        ]
+      },
+      "deviation": {
+        "gaussians_total": 100,
+        "gaussians_evaluated": 100,
+        "footprint_samples": 3200,
+        "status": "measured",
+        "equal_gaussian": {
+          "world": {
+            "mean": 0.010131237686986488,
+            "rms": 0.016910328710950984,
+            "median": 0.006047404536499048,
+            "p95": 0.02750005581846204,
+            "p99": 0.07462553839687754,
+            "max_sampled": 0.11484355775725283
+          },
+          "normalized": {
+            "mean": 0.010131237686986488,
+            "rms": 0.016910328710950984,
+            "median": 0.006047404536499048,
+            "p95": 0.02750005581846204,
+            "p99": 0.07462553839687754,
+            "max_sampled": 0.11484355775725283
+          },
+          "normal_compatible_fraction": 1.0,
+          "different_component_fraction": 0.0,
+          "normal_displacement": {
+            "world": {
+              "mean": 0.007556286463305563,
+              "rms": 0.010637444669091415,
+              "median": 0.004976810729889452,
+              "p95": 0.02328474024624321,
+              "p99": 0.027297288370900445,
+              "max_sampled": 0.029834404777110617
+            },
+            "normalized": {
+              "mean": 0.007556286463305563,
+              "rms": 0.010637444669091415,
+              "median": 0.004976810729889452,
+              "p95": 0.02328474024624321,
+              "p99": 0.027297288370900445,
+              "max_sampled": 0.029834404777110617
+            }
+          },
+          "tangential_residual": {
+            "world": {
+              "mean": 0.0028789944008297086,
+              "rms": 0.013145493068897483,
+              "median": 4.2952525983528296e-11,
+              "p95": 0.018859264457760594,
+              "p99": 0.07462499864316102,
+              "max_sampled": 0.11483758151524409
+            },
+            "normalized": {
+              "mean": 0.0028789944008297086,
+              "rms": 0.013145493068897483,
+              "median": 4.2952525983528296e-11,
+              "p95": 0.018859264457760594,
+              "p99": 0.07462499864316102,
+              "max_sampled": 0.11483758151524409
+            }
+          },
+          "boundary_associated": {
+            "world": {
+              "mean": 0.0029936465822263513,
+              "rms": 0.013352347054815568,
+              "median": 0.0,
+              "p95": 0.02240046336103901,
+              "p99": 0.07462553839687754,
+              "max_sampled": 0.11484355775725283
+            },
+            "normalized": {
+              "mean": 0.0029936465822263513,
+              "rms": 0.013352347054815568,
+              "median": 0.0,
+              "p95": 0.02240046336103901,
+              "p99": 0.07462553839687754,
+              "max_sampled": 0.11484355775725283
+            },
+            "sample_count": 232,
+            "sample_fraction": 0.0725,
+            "squared_distance_fraction": 0.6234636311868083
+          }
+        },
+        "footprint_area": {
+          "world": {
+            "mean": 0.010131237686986492,
+            "rms": 0.016910328710950988,
+            "median": 0.006047404536499048,
+            "p95": 0.02750005581846204,
+            "p99": 0.07462553839687754,
+            "max_sampled": 0.11484355775725283
+          },
+          "normalized": {
+            "mean": 0.010131237686986492,
+            "rms": 0.016910328710950988,
+            "median": 0.006047404536499048,
+            "p95": 0.02750005581846204,
+            "p99": 0.07462553839687754,
+            "max_sampled": 0.11484355775725283
+          },
+          "normal_compatible_fraction": 1.0,
+          "different_component_fraction": 0.0,
+          "normal_displacement": {
+            "world": {
+              "mean": 0.0075562864633055655,
+              "rms": 0.010637444669091417,
+              "median": 0.004976810729889452,
+              "p95": 0.02328474024624321,
+              "p99": 0.027297288370900445,
+              "max_sampled": 0.029834404777110617
+            },
+            "normalized": {
+              "mean": 0.0075562864633055655,
+              "rms": 0.010637444669091417,
+              "median": 0.004976810729889452,
+              "p95": 0.02328474024624321,
+              "p99": 0.027297288370900445,
+              "max_sampled": 0.029834404777110617
+            }
+          },
+          "tangential_residual": {
+            "world": {
+              "mean": 0.00287899440082971,
+              "rms": 0.013145493068897484,
+              "median": 4.2952525983528296e-11,
+              "p95": 0.018859264457760594,
+              "p99": 0.07462499864316102,
+              "max_sampled": 0.11483758151524409
+            },
+            "normalized": {
+              "mean": 0.00287899440082971,
+              "rms": 0.013145493068897484,
+              "median": 4.2952525983528296e-11,
+              "p95": 0.018859264457760594,
+              "p99": 0.07462499864316102,
+              "max_sampled": 0.11483758151524409
+            }
+          },
+          "boundary_associated": {
+            "world": {
+              "mean": 0.0029936465822263517,
+              "rms": 0.01335234705481557,
+              "median": 0.0,
+              "p95": 0.02240046336103901,
+              "p99": 0.07462553839687754,
+              "max_sampled": 0.11484355775725283
+            },
+            "normalized": {
+              "mean": 0.0029936465822263517,
+              "rms": 0.01335234705481557,
+              "median": 0.0,
+              "p95": 0.02240046336103901,
+              "p99": 0.07462553839687754,
+              "max_sampled": 0.11484355775725283
+            },
+            "sample_count": 232,
+            "sample_fraction": 0.07250000000000001,
+            "squared_distance_fraction": 0.6234636311868083
+          }
+        }
+      },
+      "silhouette": {
+        "status": "disabled"
+      },
+      "artifacts": {},
+      "coverage_parameters": {
+        "support_sigma": 3.0,
+        "distance_fraction": 0.005,
+        "normal_angle_deg": 30.0,
+        "distance_world": 0.005,
+        "normal_agreement": "orientation-invariant"
+      },
+      "timings_seconds": {
+        "coverage": 0.028433900006348267,
+        "deviation": 0.0181348999904003,
+        "silhouette": null,
+        "construction": 0.03610050000133924,
+        "evaluation": 0.04656879999674857,
+        "construction_and_evaluation": 0.08266929999808781
+      },
+      "limitations_by_placement": {},
+      "adaptation_tolerance_world_range": null,
+      "request_strategy_counts": {
+        "fixed orientation": 0,
+        "surface aligned": 100,
+        "curvature adaptive": 0,
+        "curvature adaptive subdivision": 0
+      },
+      "id": "run-00002",
+      "experiment_kind": "synthetic",
+      "dataset": "cylinder",
+      "placement_sampling": "uniform",
+      "comparison": "equal_placements",
+      "target_count": 100,
+      "strategy": "surface aligned",
+      "construction_tolerance_fraction": null
+    },
+    {
+      "original_placements": 100,
+      "final_gaussians": 100,
+      "original_requests_sha256": "6076e7213873681891fc0dbc7d47259706f810a4d31e4066fc6c76f0eb10a934",
+      "coverage": {
+        "samples": 10000,
+        "footprint_only_count": 10000,
+        "footprint_only": 1.0,
+        "with_distance_count": 6232,
+        "with_distance": 0.6232,
+        "all_constraints_count": 5882,
+        "all_constraints": 0.5882,
+        "coverage": 0.5882,
+        "by_curvature": [
+          {
+            "lower": 0.0,
+            "upper": 0.25,
+            "samples": 0,
+            "footprint_only_count": 0,
+            "footprint_only": null,
+            "with_distance_count": 0,
+            "with_distance": null,
+            "all_constraints_count": 0,
+            "all_constraints": null
+          },
+          {
+            "lower": 0.25,
+            "upper": 2.0,
+            "samples": 0,
+            "footprint_only_count": 0,
+            "footprint_only": null,
+            "with_distance_count": 0,
+            "with_distance": null,
+            "all_constraints_count": 0,
+            "all_constraints": null
+          },
+          {
+            "lower": 2.0,
+            "upper": 5.0,
+            "samples": 0,
+            "footprint_only_count": 0,
+            "footprint_only": null,
+            "with_distance_count": 0,
+            "with_distance": null,
+            "all_constraints_count": 0,
+            "all_constraints": null
+          },
+          {
+            "lower": 5.0,
+            "upper": null,
+            "samples": 10000,
+            "footprint_only_count": 10000,
+            "footprint_only": 1.0,
+            "with_distance_count": 6232,
+            "with_distance": 0.6232,
+            "all_constraints_count": 5882,
+            "all_constraints": 0.5882
+          },
+          {
+            "unreliable": true,
+            "samples": 0,
+            "footprint_only_count": 0,
+            "footprint_only": null,
+            "with_distance_count": 0,
+            "with_distance": null,
+            "all_constraints_count": 0,
+            "all_constraints": null
+          }
+        ]
+      },
+      "deviation": {
+        "gaussians_total": 100,
+        "gaussians_evaluated": 100,
+        "footprint_samples": 3200,
+        "status": "measured",
+        "equal_gaussian": {
+          "world": {
+            "mean": 0.022580619260173674,
+            "rms": 0.028866350011975576,
+            "median": 0.018530200471027377,
+            "p95": 0.058039028833512675,
+            "p99": 0.06593899264844179,
+            "max_sampled": 0.07162829044044725
+          },
+          "normalized": {
+            "mean": 0.022580619260173674,
+            "rms": 0.028866350011975576,
+            "median": 0.018530200471027377,
+            "p95": 0.058039028833512675,
+            "p99": 0.06593899264844179,
+            "max_sampled": 0.07162829044044725
+          },
+          "normal_compatible_fraction": 0.4559375,
+          "different_component_fraction": 0.0,
+          "normal_displacement": {
+            "world": {
+              "mean": 0.022538198983786676,
+              "rms": 0.028802447464792866,
+              "median": 0.01851374378040783,
+              "p95": 0.057845829259527415,
+              "p99": 0.06578133294670235,
+              "max_sampled": 0.07137318309182773
+            },
+            "normalized": {
+              "mean": 0.022538198983786676,
+              "rms": 0.028802447464792866,
+              "median": 0.01851374378040783,
+              "p95": 0.057845829259527415,
+              "p99": 0.06578133294670235,
+              "max_sampled": 0.07137318309182773
+            }
+          },
+          "tangential_residual": {
+            "world": {
+              "mean": 0.0006598777128880638,
+              "rms": 0.0019196830602287692,
+              "median": 1.8595309261416808e-10,
+              "p95": 0.005059403477977415,
+              "p99": 0.008392366878086617,
+              "max_sampled": 0.013872605198610912
+            },
+            "normalized": {
+              "mean": 0.0006598777128880638,
+              "rms": 0.0019196830602287692,
+              "median": 1.8595309261416808e-10,
+              "p95": 0.005059403477977415,
+              "p99": 0.008392366878086617,
+              "max_sampled": 0.013872605198610912
+            }
+          },
+          "boundary_associated": {
+            "world": {
+              "mean": 0.0,
+              "rms": 0.0,
+              "median": 0.0,
+              "p95": 0.0,
+              "p99": 0.0,
+              "max_sampled": 0.0
+            },
+            "normalized": {
+              "mean": 0.0,
+              "rms": 0.0,
+              "median": 0.0,
+              "p95": 0.0,
+              "p99": 0.0,
+              "max_sampled": 0.0
+            },
+            "sample_count": 0,
+            "sample_fraction": 0.0,
+            "squared_distance_fraction": 0.0
+          }
+        },
+        "footprint_area": {
+          "world": {
+            "mean": 0.02258061926017368,
+            "rms": 0.02886635001197558,
+            "median": 0.018530200471027377,
+            "p95": 0.058039028833512675,
+            "p99": 0.06593899264844179,
+            "max_sampled": 0.07162829044044725
+          },
+          "normalized": {
+            "mean": 0.02258061926017368,
+            "rms": 0.02886635001197558,
+            "median": 0.018530200471027377,
+            "p95": 0.058039028833512675,
+            "p99": 0.06593899264844179,
+            "max_sampled": 0.07162829044044725
+          },
+          "normal_compatible_fraction": 0.4559375000000001,
+          "different_component_fraction": 0.0,
+          "normal_displacement": {
+            "world": {
+              "mean": 0.022538198983786686,
+              "rms": 0.02880244746479287,
+              "median": 0.01851374378040783,
+              "p95": 0.057845829259527415,
+              "p99": 0.06578133294670235,
+              "max_sampled": 0.07137318309182773
+            },
+            "normalized": {
+              "mean": 0.022538198983786686,
+              "rms": 0.02880244746479287,
+              "median": 0.01851374378040783,
+              "p95": 0.057845829259527415,
+              "p99": 0.06578133294670235,
+              "max_sampled": 0.07137318309182773
+            }
+          },
+          "tangential_residual": {
+            "world": {
+              "mean": 0.000659877712888064,
+              "rms": 0.0019196830602287694,
+              "median": 1.8595309261416808e-10,
+              "p95": 0.005059403477977415,
+              "p99": 0.008392366878086617,
+              "max_sampled": 0.013872605198610912
+            },
+            "normalized": {
+              "mean": 0.000659877712888064,
+              "rms": 0.0019196830602287694,
+              "median": 1.8595309261416808e-10,
+              "p95": 0.005059403477977415,
+              "p99": 0.008392366878086617,
+              "max_sampled": 0.013872605198610912
+            }
+          },
+          "boundary_associated": {
+            "world": {
+              "mean": 0.0,
+              "rms": 0.0,
+              "median": 0.0,
+              "p95": 0.0,
+              "p99": 0.0,
+              "max_sampled": 0.0
+            },
+            "normalized": {
+              "mean": 0.0,
+              "rms": 0.0,
+              "median": 0.0,
+              "p95": 0.0,
+              "p99": 0.0,
+              "max_sampled": 0.0
+            },
+            "sample_count": 0,
+            "sample_fraction": 0.0,
+            "squared_distance_fraction": 0.0
+          }
+        }
+      },
+      "silhouette": {
+        "status": "disabled"
+      },
+      "artifacts": {},
+      "coverage_parameters": {
+        "support_sigma": 3.0,
+        "distance_fraction": 0.005,
+        "normal_angle_deg": 30.0,
+        "distance_world": 0.005,
+        "normal_agreement": "orientation-invariant"
+      },
+      "timings_seconds": {
+        "coverage": 0.03502690000459552,
+        "deviation": 0.023076899989973754,
+        "silhouette": null,
+        "construction": 0.038671200003591366,
+        "evaluation": 0.05810379999456927,
+        "construction_and_evaluation": 0.09677499999816064
+      },
+      "limitations_by_placement": {},
+      "adaptation_tolerance_world_range": null,
+      "request_strategy_counts": {
+        "fixed orientation": 0,
+        "surface aligned": 100,
+        "curvature adaptive": 0,
+        "curvature adaptive subdivision": 0
+      },
+      "id": "run-00003",
+      "experiment_kind": "synthetic",
+      "dataset": "torus",
+      "placement_sampling": "uniform",
+      "comparison": "equal_placements",
+      "target_count": 100,
+      "strategy": "surface aligned",
+      "construction_tolerance_fraction": null
+    }
+  ],
+  "total_runtime_seconds": 6.11784649999754
+}

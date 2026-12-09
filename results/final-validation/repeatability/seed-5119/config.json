@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "datasets": [
+    "sphere",
+    "torus"
+  ],
+  "bunny": null,
+  "project": null,
+  "resolution": 32,
+  "budgets": [
+    48
+  ],
+  "final_budgets": [],
+  "strategies": [
+    "fixed orientation",
+    "surface aligned",
+    "curvature adaptive",
+    "curvature adaptive subdivision"
+  ],
+  "placement_sampling": [
+    "uniform"
+  ],
+  "curvature_mix": 0.65,
+  "tolerance_fractions": [
+    0.005
+  ],
+  "seed": 5119,
+  "evaluation_samples": 3000,
+  "footprint_samples": 32,
+  "max_deviation_gaussians": 192,
+  "curvature_edges": [
+    0.25,
+    2.0,
+    5.0
+  ],
+  "curvature_quantiles": 4,
+  "gaussian_curvature_sign": true,
+  "gaussian_curvature_epsilon": 1e-06,
+  "brush": {
+    "size": 0.045,
+    "colour": [
+      1.0,
+      0.27,
+      0.06
+    ],
+    "opacity": 0.85,
+    "sampling_density": 2.0,
+    "thickness_ratio": 0.05,
+    "aspect_ratio": 1.0
+  },
+  "max_children": 16,
+  "max_depth": 4,
+  "coverage": {
+    "support_sigma": 3.0,
+    "distance_fraction": 0.005,
+    "normal_angle_deg": 30.0
+  },
+  "silhouette": null,
+  "coverage_export": false,
+  "silhouette_export": false,
+  "saved_only": false,
+  "benchmark": null,
+  "figures": false,
+  "random_streams": {
+    "uniform_placements": 0,
+    "curvature_placements": 0,
+    "reference": 1,
+    "footprints": 2
+  },
+  "default_synthetic_construction_tolerance_fraction": 0.005,
+  "input_path_base": "config_directory"
+}

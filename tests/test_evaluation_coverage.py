@@ -4,7 +4,7 @@ import numpy as np
 from numpy.testing import assert_array_equal
 import pytest
 
-from gaussianpaintbrush.evaluation.coverage import CoverageSettings, classify_coverage, coverage_summary
+from gaussianpaintbrush.evaluation.coverage import CoverageSettings, classify_coverage, coverage_summary, quantile_edges
 from gaussianpaintbrush.evaluation.datasets import load_dataset
 from gaussianpaintbrush.evaluation.sampling import SurfaceSampler, SurfaceSamples
 from gaussianpaintbrush.gaussian import ConstructionStrategy
@@ -86,3 +86,42 @@ def test_curvature_bins_and_cumulative_coverage_summary():
     assert summary["coverage"] == .4
     assert [row["samples"] for row in summary["by_curvature"]] == [1, 1, 2, 1]
     assert summary["by_curvature"][-1]["all_constraints"] == 1
+
+
+def test_quantile_ties_and_signed_curvature_include_every_sample():
+    codes = np.array([1, 2, 3, 0, 3, 3, 0, 2, 3])
+    curvature = np.array([1., 1., 1., 1., 2., 2., 3., 3., np.nan])
+    signed = np.array([-3., -2., -1., -1e-7, 0., 1e-6, 1., 2., np.nan])
+    edges = quantile_edges(curvature, 8)
+    assert edges == (2., 3.)
+    rows = coverage_summary(codes, curvature, edges, gaussian_curvature=signed)
+    assert [row["samples"] for row in rows["by_curvature"]] == [4, 2, 2, 1]
+    assert [row["samples"] for row in rows["by_gaussian_curvature_sign"]] == [3, 3, 2, 1]
+    assert [row["all_constraints_count"] for row in rows["by_gaussian_curvature_sign"]] == [1, 2, 0, 1]
+    for constant in (np.zeros(10), np.ones(10), np.array([np.nan]), 1. + np.arange(4) * 1e-10):
+        assert quantile_edges(constant, 4) == ()
+
+
+def test_rotated_ellipse_support_boundary_and_long_normal_offset_survive_pruning(plane):
+    rng = np.random.default_rng(31)
+    hit = next(SurfaceSampler(plane).sample(1, rng).hits())
+    frame = local_frame([0, 0, 1]) @ np.array([[.6, -.8, 0], [.8, .6, 0], [0, 0, 1]])
+    centre = np.array([1e6, -1e6, 7.])
+    gaussian = replace(BrushSettings(1.).gaussian(hit), centre=centre, orientation=frame, su=1., sv=.002, epsilon=.0001)
+    local = np.array([[2.9999, 0, 0], [0, .005999, 500], [3.0001, 0, 0], [0, .006001, 0]])
+    scatter = rng.uniform(-10, 10, (300, 3))
+    ref = samples(np.vstack((local, scatter)) @ frame.T + centre)
+    accelerated = classify_coverage(ref, records(gaussian), CoverageSettings(), 1.)
+    assert_array_equal(accelerated, classify_coverage(ref, records(gaussian), CoverageSettings(), 1., brute_force=True))
+    assert_array_equal(accelerated[:4], [3, 1, 0, 0])
+
+
+def test_translated_tree_bounds_do_not_round_inward_at_footprint_boundary(plane):
+    hit = next(SurfaceSampler(plane).sample(1, np.random.default_rng(6)).hits())
+    translation = float(2**50)
+    gaussian = replace(BrushSettings(1/12).gaussian(hit), centre=np.array([translation, 0., 0.]),
+                       orientation=np.eye(3))
+    ref = samples([[translation + .25, 0., 0.], [translation + .5, 0., 0.]])
+    settings = CoverageSettings()
+    assert_array_equal(classify_coverage(ref, records(gaussian), settings, 1., brute_force=True), [3, 0])
+    assert_array_equal(classify_coverage(ref, records(gaussian), settings, 1.), [3, 0])

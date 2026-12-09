@@ -69,6 +69,17 @@ def test_bunny_loader_uses_a_local_file(tmp_path):
         load_dataset("bunny")
 
 
+def test_dimensionless_gaussian_curvature_distinguishes_torus_saddle_regions():
+    torus = load_dataset("torus", 32)
+    sampler = SurfaceSampler(torus.surface)
+    points = sampler.sample(3000, np.random.default_rng(43))
+    magnitude, signed = sampler.curvature_fields(points)
+    radial = np.linalg.norm(points.positions[:, :2], axis=1) * torus.metadata["normalization"]["scale_divisor"]
+    assert np.all(signed[radial < .9] < 0)
+    assert np.all(signed[radial > 1.1] > 0)
+    assert np.all(magnitude > 0)
+
+
 def test_empty_and_degenerate_surfaces_are_explicitly_rejected():
     with pytest.raises(ValueError, match="finite vertex positions"):
         SurfaceMesh(pv.PolyData())

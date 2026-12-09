@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "datasets": [
+    "sphere",
+    "cylinder",
+    "torus"
+  ],
+  "resolution": 64,
+  "size_fractions": [
+    0.03,
+    0.065
+  ],
+  "tolerance_fractions": [
+    0.002,
+    0.008
+  ],
+  "child_budgets": [
+    4,
+    16
+  ],
+  "depth_budgets": [
+    1,
+    4
+  ],
+  "seed": 5115,
+  "evaluation_samples": 2400,
+  "footprint_samples": 128,
+  "coverage": {
+    "support_sigma": 3.0,
+    "distance_fraction": 0.005,
+    "normal_angle_deg": 30.0
+  }
+}

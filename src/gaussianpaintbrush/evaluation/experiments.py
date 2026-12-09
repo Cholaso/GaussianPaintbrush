@@ -6,6 +6,7 @@ from dataclasses import asdict, dataclass, field, replace
 from hashlib import sha256
 from itertools import islice
 import json
+from os.path import relpath
 from pathlib import Path
 from shutil import copyfile
 from time import perf_counter
@@ -18,9 +19,9 @@ from ..gaussian import ConstructionStrategy
 from ..painting import BrushSettings
 from ..project import load_project
 from ..storage import GAUSSIAN_DTYPE, STRATEGIES, PlacementStore
-from .coverage import CoverageSettings, SampleTree, classify_coverage, coverage_summary
+from .coverage import CoverageSettings, SampleTree, classify_coverage, coverage_summary, quantile_edges
 from .datasets import PROCEDURAL, file_digest, load_dataset, prepare_dataset
-from .deviation import measure_deviation
+from .deviation import boundary_topology, measure_deviation
 from .reporting import environment_metadata, generate_figures, write_json, write_summary
 from .sampling import SurfaceSampler
 from .silhouette import GpuSilhouettes, SilhouetteSettings, camera_views
@@ -47,6 +48,9 @@ class ExperimentConfig:
     footprint_samples: int = 24
     max_deviation_gaussians: int | None = 256
     curvature_edges: tuple[float, ...] = (.25, 2., 5.)
+    curvature_quantiles: int = 0
+    gaussian_curvature_sign: bool = False
+    gaussian_curvature_epsilon: float = 1e-6
     # Brush size is a diagonal fraction. Other brush fields are dimensionless.
     brush: BrushSettings = field(default_factory=lambda: BrushSettings(.045))
     max_children: int = 16
@@ -83,6 +87,11 @@ class ExperimentConfig:
             raise ValueError("Curvature bin edges and construction tolerance fractions must be positive.")
         if tuple(self.curvature_edges) != tuple(sorted(set(self.curvature_edges))):
             raise ValueError("Curvature bin edges must be strictly increasing.")
+        if type(self.curvature_quantiles) is not int or not (self.curvature_quantiles == 0
+                                                            or 2 <= self.curvature_quantiles <= 100):
+            raise ValueError("Use zero (fixed bins) or between 2 and 100 curvature quantiles.")
+        if not np.isfinite(self.gaussian_curvature_epsilon) or self.gaussian_curvature_epsilon < 0:
+            raise ValueError("Gaussian curvature sign threshold must be finite and nonnegative.")
         AdaptationSettings(max_children=self.max_children, max_depth=self.max_depth)
         if self.max_deviation_gaussians is not None and (
             type(self.max_deviation_gaussians) is not int or self.max_deviation_gaussians < 1
@@ -158,26 +167,29 @@ def _construction_summary(groups, placements):
     }
 
 
-def _evaluate(surface, samples, tree, curvature, groups, placements, config, gpu, directory, run_id):
+def _evaluate(surface, samples, tree, strata, topology, groups, placements, config, gpu, directory, run_id):
     timings = {}
     records = groups.gaussians.records[:groups.offsets[placements]]
     started = perf_counter()
     codes = classify_coverage(samples, records, config.coverage, surface.data.length, tree=tree)
-    coverage = coverage_summary(codes, curvature, config.curvature_edges)
+    curvature, edges, gaussian_curvature = strata
+    coverage = coverage_summary(codes, curvature, edges, gaussian_curvature=gaussian_curvature,
+                                sign_epsilon=config.gaussian_curvature_epsilon)
     timings["coverage"] = perf_counter() - started
     artifacts = {}
     if config.coverage_export:
         relative = f"coverage/{run_id}.npz"
         path = directory / relative
         path.parent.mkdir(exist_ok=True)
+        signed = {} if gaussian_curvature is None else {"gaussian_curvature": gaussian_curvature}
         np.savez_compressed(path, position=samples.positions, triangle=samples.triangles,
                             barycentric=samples.barycentric, normal=samples.normals,
-                            curvature_intensity=curvature, classification=codes)
+                            curvature_intensity=curvature, classification=codes, **signed)
         artifacts["coverage_samples"] = relative
     started = perf_counter()
     deviation = measure_deviation(surface, records, config.coverage, _rng(config, "footprints"),
                                   samples_per_gaussian=config.footprint_samples,
-                                  max_gaussians=config.max_deviation_gaussians)
+                                  max_gaussians=config.max_deviation_gaussians, topology=topology)
     timings["deviation"] = perf_counter() - started
     silhouette = gpu if isinstance(gpu, dict) else None
     timings["silhouette"] = None
@@ -208,8 +220,16 @@ def _compare_dataset(dataset, config, directory, results, project=None):
     start = perf_counter()
     sampler = SurfaceSampler(surface)
     samples = sampler.sample(config.evaluation_samples, _rng(config, "reference"))
-    curvature = sampler.curvature_intensity(samples)
+    curvature, gaussian_curvature = sampler.curvature_fields(samples)
+    edges = quantile_edges(curvature, config.curvature_quantiles) if config.curvature_quantiles else config.curvature_edges
+    strata = curvature, edges, gaussian_curvature if config.gaussian_curvature_sign else None
+    topology = boundary_topology(surface)
     tree = SampleTree(samples.positions)
+    metadata["curvature_stratification"] = {
+        "mode": "quantile" if config.curvature_quantiles else "fixed", "edges": list(edges),
+        "requested_quantiles": config.curvature_quantiles or None,
+        "gaussian_curvature_sign_epsilon": config.gaussian_curvature_epsilon if config.gaussian_curvature_sign else None,
+    }
     metadata["evaluation_points_sha256"] = sha256(samples.positions.tobytes()).hexdigest()
     metadata["timings_seconds"]["evaluation_setup"] = perf_counter() - start
     kind = "manual" if project else "synthetic"
@@ -227,7 +247,7 @@ def _compare_dataset(dataset, config, directory, results, project=None):
 
         def record(groups, placements, mode, protocol, target, strategy, tolerance=None, construction=None):
             run_id = f"run-{len(results) + 1:05d}"
-            row = _evaluate(surface, samples, tree, curvature, groups, placements,
+            row = _evaluate(surface, samples, tree, strata, topology, groups, placements,
                             config, gpu, directory, run_id)
             row.update(id=run_id, experiment_kind=kind, dataset=info["name"], placement_sampling=mode,
                        comparison=protocol, target_count=target, strategy=strategy,
@@ -294,11 +314,19 @@ def _compare_dataset(dataset, config, directory, results, project=None):
 def run_experiment(config, output, *, progress=None):
     started = perf_counter()
     directory = Path(output)
+    report = {"schema_version": 1, "environment": environment_metadata(), "datasets": [], "runs": []}
     directory.mkdir(parents=True, exist_ok=False)
     configuration = {"schema_version": 1, **asdict(config), "random_streams": STREAMS,
                      "default_synthetic_construction_tolerance_fraction": .005}
+    configuration["input_path_base"] = "config_directory"
+    for field_name in ("bunny", "project", "benchmark"):
+        source = configuration[field_name]
+        if source is not None:
+            try:
+                configuration[field_name] = Path(relpath(source, directory)).as_posix()
+            except ValueError:  # Windows paths on different drives cannot be relativized.
+                configuration[field_name] = str(Path(source).resolve())
     write_json(directory / "config.json", configuration)
-    report = {"schema_version": 1, "environment": environment_metadata(), "datasets": [], "runs": []}
     if config.benchmark:
         path = Path(config.benchmark)
         json.loads(path.read_text(encoding="utf-8-sig"))

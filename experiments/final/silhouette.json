@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "datasets": ["sphere", "torus"],
+  "resolution": 32,
+  "budgets": [100],
+  "tolerance_fractions": [0.005],
+  "evaluation_samples": 2400,
+  "footprint_samples": 24,
+  "max_deviation_gaussians": 128,
+  "silhouette": {"views": 8, "width": 384, "height": 384, "threshold": 0.05, "margin_fraction": 0.25},
+  "silhouette_export": true,
+  "coverage": {"support_sigma": 3.0, "distance_fraction": 0.005, "normal_angle_deg": 30.0},
+  "figures": false
+}

@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "datasets": ["sphere", "cylinder", "torus"],
+  "resolution": 64,
+  "budgets": [100],
+  "strategies": ["surface aligned"],
+  "seed": 5115,
+  "evaluation_samples": 10000,
+  "footprint_samples": 32,
+  "max_deviation_gaussians": 512,
+  "coverage": {"support_sigma": 3.0, "distance_fraction": 0.005, "normal_angle_deg": 30.0},
+  "figures": false
+}

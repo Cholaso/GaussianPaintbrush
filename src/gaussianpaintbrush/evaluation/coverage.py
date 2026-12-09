@@ -28,29 +28,28 @@ class SampleTree:
     """Median-split bounding volume hierarchy over one shared evaluation set."""
 
     def __init__(self, positions):
-        centres, half_widths, branches, leaves = [], [], [], []
+        lowers, uppers, branches, leaves = [], [], [], []
 
         def build(indices):
             points = positions[indices]
             lower, upper = points.min(axis=0), points.max(axis=0)
-            extent = (upper - lower) / 2
-            node = len(centres)
-            centres.append(lower + extent)
-            half_widths.append(extent)
+            node = len(lowers)
+            lowers.append(lower)
+            uppers.append(upper)
             branches.append((-1, -1))
             leaves.append(None)
             if len(indices) <= 24:
                 leaves[node] = indices
             else:
                 middle = len(indices) // 2
-                axis = int(np.argmax(extent))
+                axis = int(np.argmax(upper - lower))
                 ordered = indices[np.argpartition(points[:, axis], middle)]
                 branches[node] = (build(ordered[:middle]), build(ordered[middle:]))
             return node
 
         build(np.arange(len(positions)))
-        self.centres = np.array(centres)
-        self.half_widths = np.array(half_widths)
+        self.lowers = np.array(lowers)
+        self.uppers = np.array(uppers)
         self.branches = np.array(branches)
         self.leaves = leaves
 
@@ -58,15 +57,21 @@ class SampleTree:
         # A projected AABB gives a conservative interval on each tangent axis.
         # The closest point of that rectangle to the ellipse origin gives a
         # lower bound on elliptical radius, even for an unlimited normal offset.
+        # Preserve the exact node endpoints before subtracting the Gaussian
+        # centre. A midpoint and half-width can round inward on translated data.
+        positive = np.maximum(tangents, 0)
+        negative = np.minimum(tangents, 0)
         basis = np.abs(tangents)
         nodes = np.array([0])
         found = []
         while len(nodes):
-            offsets = self.centres[nodes] - centre
-            projected = np.abs(offsets @ tangents)
-            half_width = self.half_widths[nodes] @ basis
-            slack = 16 * np.finfo(float).eps * (np.abs(offsets) @ basis + half_width + semiaxes)
-            nearest = np.maximum(projected - half_width - slack, 0) / semiaxes
+            lower = self.lowers[nodes] - centre
+            upper = self.uppers[nodes] - centre
+            projected_lower = lower @ positive + upper @ negative
+            projected_upper = upper @ positive + lower @ negative
+            magnitude = np.maximum(np.abs(lower), np.abs(upper)) @ basis
+            slack = 16 * np.finfo(float).eps * (magnitude + semiaxes)
+            nearest = np.maximum(np.maximum(projected_lower, -projected_upper) - slack, 0) / semiaxes
             nodes = nodes[np.einsum("ij,ij->i", nearest, nearest) <= 1]
             children = self.branches[nodes]
             found.extend(self.leaves[node] for node in nodes[children[:, 0] < 0])
@@ -114,16 +119,26 @@ def classify_coverage(samples, records, settings, diagonal, *, brute_force=False
     return codes
 
 
-def coverage_summary(codes, curvature, edges):
-    """Summarize cumulative coverage fractions and dimensionless curvature bins."""
-    def summarize(values):
-        total = len(values)
-        result = {"samples": total}
-        for code, name in enumerate(("footprint_only", "with_distance", "all_constraints"), start=1):
-            count = int(np.count_nonzero(values >= code))
-            result[name + "_count"] = count
-            result[name] = count / total if total else None
-        return result
+def summarize_coverage(codes):
+    total = len(codes)
+    result = {"samples": total}
+    for code, name in enumerate(("footprint_only", "with_distance", "all_constraints"), start=1):
+        count = int(np.count_nonzero(codes >= code))
+        result[name + "_count"] = count
+        result[name] = count / total if total else None
+    return result
+
+
+def quantile_edges(curvature, bins):
+    values = curvature[np.isfinite(curvature)]
+    if not len(values) or np.isclose(values.min(), values.max(), rtol=1e-8, atol=1e-10):
+        return ()
+    edges = np.quantile(values, np.arange(1, bins) / bins, method="inverted_cdf")
+    return tuple(float(edge) for edge in np.unique(edges) if edge > values.min())
+
+
+def coverage_summary(codes, curvature, edges, *, gaussian_curvature=None, sign_epsilon=1e-6):
+    """Summarize cumulative coverage fractions and dimensionless curvature strata."""
 
     groups = []
     lower = 0.
@@ -131,8 +146,17 @@ def coverage_summary(codes, curvature, edges):
         selected = np.isfinite(curvature) & (curvature >= lower)
         if upper is not None:
             selected &= curvature < upper
-        groups.append({"lower": lower, "upper": upper, **summarize(codes[selected])})
+        groups.append({"lower": lower, "upper": upper, **summarize_coverage(codes[selected])})
         lower = upper
-    groups.append({"unreliable": True, **summarize(codes[~np.isfinite(curvature)])})
-    summary = summarize(codes)
-    return {**summary, "coverage": summary["all_constraints"], "by_curvature": groups}
+    groups.append({"unreliable": True, **summarize_coverage(codes[~np.isfinite(curvature)])})
+    summary = summarize_coverage(codes)
+    result = {**summary, "coverage": summary["all_constraints"], "by_curvature": groups}
+    if gaussian_curvature is not None:
+        reliable = np.isfinite(gaussian_curvature)
+        result["by_gaussian_curvature_sign"] = [
+            {"sign": name, **summarize_coverage(codes[reliable & selected])}
+            for name, selected in (("negative", gaussian_curvature < -sign_epsilon),
+                                   ("near_zero", np.abs(gaussian_curvature) <= sign_epsilon),
+                                   ("positive", gaussian_curvature > sign_epsilon))
+        ] + [{"sign": "unavailable", **summarize_coverage(codes[~reliable])}]
+    return result

@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "input_path_base": "config_directory",
+  "datasets": ["bunny"],
+  "bunny": "../../data/bun_zipper.ply",
+  "budgets": [500],
+  "final_budgets": [500],
+  "tolerance_fractions": [0.002, 0.005, 0.01],
+  "evaluation_samples": 10000,
+  "footprint_samples": 48,
+  "max_deviation_gaussians": 512,
+  "curvature_quantiles": 4,
+  "gaussian_curvature_sign": true,
+  "coverage": {"support_sigma": 3.0, "distance_fraction": 0.005, "normal_angle_deg": 30.0},
+  "figures": false
+}

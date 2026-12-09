@@ -383,8 +383,12 @@ uv run python -m gaussianpaintbrush.evaluation synthetic --output results/smoke 
 uv run python -m gaussianpaintbrush.evaluation project .\painted.gpaint --output results/painted
 ```
 
-The methodology, formulas, dataset preparation, full research commands and
-measured smoke results are in the [evaluation guide](docs/EVALUATION.md).
+The [final evaluation guide](docs/FINAL_EVALUATION.md) documents the boundary
+audit, optional curvature quantiles and sign strata, isolated subdivision,
+five-seed repeatability, production-renderer silhouettes, and the completed
+Stanford Bunny experiment. It includes the measured results, figure commands,
+and the scope of the final evaluation. The original
+methodology and full sweep are described in the [evaluation guide](docs/EVALUATION.md).
 
 ## Repository structure
 

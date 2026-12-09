@@ -75,9 +75,14 @@ class SurfaceSampler:
 
     def curvature_intensity(self, samples):
         """Return diag * max(|k1|, |k2|), with NaN for unreliable estimates."""
-        magnitude = np.full(len(samples), np.nan)
+        return self.curvature_fields(samples)[0]
+
+    def curvature_fields(self, samples):
+        """Return dimensionless principal magnitude and signed Gaussian curvature."""
+        principal = np.full((len(samples), 2), np.nan)
         for index, hit in enumerate(samples.hits()):
             curvature = self.surface.curvature_at(hit)
             if curvature.reliable:
-                magnitude[index] = np.max(np.abs(curvature.values))
-        return magnitude * self.surface.data.length
+                principal[index] = curvature.values
+        diagonal = self.surface.data.length
+        return np.max(np.abs(principal), axis=1) * diagonal, np.prod(principal * diagonal, axis=1)
