@@ -20,11 +20,11 @@ construction strategies and Qt controls remain available. See the
 
 Complete data and rendering were tested through **10 million primitives**. A
 **one-million-placement** project actually saved, reloaded, exported and opened
-in the application, then accepted another painted placement. Last full suite:
-**264 passed**; the final save-limit change and added test passed the 15-test
-binary suite. Physical desktop acceptance remains outstanding.
+in the application, then accepted another painted placement. The current
+regression suite passed **289 tests**, including 24 evaluation tests.
+Physical desktop acceptance remains outstanding.
 
-All measured contexts still use **Radeon 610M**, despite the RTX 5080 being present.
+The production migration performance measurements below used **Radeon 610M**.
 At one million distributed sphere surfels, static/moving medians were 51.85/69.56 ms;
 at five million, 259.50/361.97 ms. These are actual completed-frame timings,
 not proof of the requested RTX performance targets. The report identifies exact
@@ -33,9 +33,10 @@ remaining hardware/performance checks and known limitations.
 Revised milestones A–F have implementations: cached signed principal curvature,
 anisotropic adaptation, bounded surface-projected subdivision, footprint-aware
 stroke sampling, portable native projects, mathematical export, a Qt desktop shell,
-and targeted performance improvements. Full experimental evaluation is subsequent
-work. Physical desktop interaction and sustained large-collection responsiveness
-still require the manual checks below.
+and targeted performance improvements. The experimental evaluation CLI measures
+these construction strategies on procedural meshes, a local Stanford Bunny, and
+native projects. Physical desktop interaction and sustained large-collection
+responsiveness still require the manual checks below.
 
 The original picking, procedural sphere/torus, local mesh import, continuous
 painting, camera controls, visibility modes, reversible orientation display,
@@ -365,13 +366,30 @@ Sharp-feature estimation, mesh repair, guaranteed outward normals, animated mesh
 binding, Linux validation, undo/redo, erasing and full coverage metrics remain
 unimplemented. The integrated implementation now provides GPU ordering, context
 lifecycle handling, synchronized benchmarks and scalable storage/persistence.
-Sustained RTX performance, physical desktop acceptance and the
-separate geometry experimental evaluation remain outstanding. No academic results
-are claimed here.
+The target RTX renderer benchmarks and physical desktop acceptance remain
+outstanding. The evaluation smoke tests exercised the production renderer
+offscreen on an RTX 4060 Ti.
+
+## Experimental evaluation
+
+Run an offline comparison of all four construction strategies or evaluate a
+saved native project. Each run writes the configuration, summary CSV, detailed
+JSON, and PNG/PDF figures. The CPU metrics measure surface coverage and
+sampled distances to the actual reference triangles. The optional GPU pass
+measures multi-view silhouette IoU.
+
+```powershell
+uv run python -m gaussianpaintbrush.evaluation synthetic --output results/smoke --datasets plane sphere --resolution 24 --budgets 24 --evaluation-samples 1200
+uv run python -m gaussianpaintbrush.evaluation project .\painted.gpaint --output results/painted
+```
+
+The methodology, formulas, dataset preparation, full research commands and
+measured smoke results are in the [evaluation guide](docs/EVALUATION.md).
 
 ## Repository structure
 
 - `geometry.py`, `gaussian.py`: pure numerical geometry and immutable Gaussian records.
+- `evaluation/`: offline datasets, sampling, geometry metrics, GPU silhouette measurements and reporting.
 - `curvature.py`: NumPy curvature tensors and adaptive scale constraints.
 - `construction.py`: original requests, placement groups and bounded subdivision.
 - `painting.py`: validated brush settings and spatial stroke sampler.

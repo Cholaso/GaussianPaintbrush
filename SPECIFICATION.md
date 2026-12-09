@@ -4,8 +4,9 @@ COMP 5115 Geometry Processing. This revision supersedes the original Phase 1-onl
 execution scope. Milestones A–F below describe the implemented geometry/desktop
 foundation. The active rendering task is governed by
 [RENDERER_MIGRATION.md](RENDERER_MIGRATION.md), which takes precedence over older
-rendering, storage and dependency constraints here. Full geometry experimental
-evaluation remains a later task.
+rendering, storage and dependency constraints here. The separate experimental
+evaluation framework is described below and in the
+[evaluation guide](docs/EVALUATION.md).
 
 The integrated rendering migration now uses compact OpenGL instanced planar
 surfels by default, with GPU opacity/ordering/culling, incremental buffers, shared
@@ -276,13 +277,35 @@ F. Profile integration, address measured bottlenecks, full tests, documentation.
 
 Do not advance with unresolved critical defects. If execution cannot reliably
 complete all milestones, finish the current milestone and document exact remaining
-work at a stable boundary. Full experimental evaluation remains subsequent:
-controlled fixed/aligned/adaptive/subdivided comparisons, coverage versus local
-error, counts/efficiency, frame time, latency, preprocessing and file size. Preserve
-provenance for that work. Do not equate tiny low-error patches with good coverage
-or count alone with efficiency. Alignment angular error uses
+work at a stable boundary. Preserve placement provenance for controlled
+experimental comparisons. Alignment angular error uses
 acos(clip(abs(dot(R[:,2],reference_normal)),0,1)); comparison to construction normals
 verifies consistency rather than independently proving reconstruction quality.
+
+## Experimental evaluation framework
+
+The offline evaluation uses the production construction, persistence and
+prepared meshes. It compares all four construction strategies on identical
+original requests and independent area-uniform validation points. It supports
+both equal original-placement budgets and approximately equal final Gaussian
+counts. Saved native projects can be evaluated as stored and rebuilt from
+their original requests.
+
+Coverage is the sample fraction within at least one three-sigma tangent
+ellipse that satisfies an independent plane-distance tolerance and an
+orientation-invariant normal-angle tolerance. Distance and angular criteria
+stay fixed during construction tolerance sweeps. Sampled geometric deviation
+uses closest points on the actual triangle surface, with equal-Gaussian and
+footprint-area weighting. Optional offscreen silhouette comparisons use the
+production GPU renderer with shared, deterministic camera settings. Results
+record coverage, sampled deviations, rendered silhouette IoU where available,
+counts, wall times and provenance. Rendering throughput continues to use the
+production benchmark tools.
+
+The framework exports configurations, tabular and detailed results, and
+PNG/PDF plots. It has passing regression tests and includes offline procedural
+datasets and a local Stanford Bunny loader. Full experiments require the
+configuration and local inputs documented in the [evaluation guide](docs/EVALUATION.md).
 
 Update README with actual status, installation/launch/test commands, controls,
 formats, architecture, methods, approximations, measured results, verified versus
