@@ -1,6 +1,5 @@
 """Desktop painting, comparison controls and VTK event integration."""
 
-import argparse
 from dataclasses import replace
 from pathlib import Path
 
@@ -645,14 +644,7 @@ class Application:
         self.plotter.show(before_close_callback=lambda *_: self.release_resources())
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Place surface-aligned Gaussians on a mesh.")
-    source = parser.add_mutually_exclusive_group()
-    source.add_argument("--mesh", type=Path, help="Local polygonal surface mesh file")
-    source.add_argument("--shape", choices=("sphere", "torus"), default="sphere")
-    source.add_argument("--project", type=Path, help="Open a native .gpaint.json project")
-    parser.add_argument("--renderer", choices=("gpu", "legacy"), default="gpu",
-                        help="GPU planar surfels (default), or legacy compatibility renderer")
-    args = parser.parse_args()
-    from .desktop import run_desktop
-    run_desktop(args)
+def main() -> int:
+    from .launcher import main as launch
+
+    return launch()

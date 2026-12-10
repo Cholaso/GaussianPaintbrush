@@ -1,5 +1,5 @@
-def main() -> None:
+def main() -> int:
     """Launch the desktop application, importing visualization only when needed."""
-    from .app import main as run
+    from .launcher import main as run
 
-    run()
+    return run()

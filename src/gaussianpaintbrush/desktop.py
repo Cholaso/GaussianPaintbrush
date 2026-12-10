@@ -1,6 +1,7 @@
 """Qt desktop shell embedding the existing geometry/VTK application controller."""
 
 from contextlib import contextmanager
+import logging
 from pathlib import Path
 import sys
 import time
@@ -18,17 +19,56 @@ from .painting import BrushSettings
 from .renderer import RepresentationMode
 
 
-def configure_opengl():
-    """Request desktop GL compute support before the top-level Qt window exists."""
+LOG = logging.getLogger("gaussianpaintbrush")
+OPENGL_VERSIONS = {"gpu": (4, 3), "legacy": (3, 2)}
+GL_VENDOR, GL_RENDERER, GL_VERSION = 0x1F00, 0x1F01, 0x1F02
+
+
+def _opengl_format(renderer):
     format = QtGui.QSurfaceFormat.defaultFormat()
-    if (format.majorVersion(), format.minorVersion()) < (4, 3):
-        format.setVersion(4, 3)
+    format.setVersion(*OPENGL_VERSIONS[renderer])
     format.setRenderableType(QtGui.QSurfaceFormat.RenderableType.OpenGL)
     format.setProfile(QtGui.QSurfaceFormat.OpenGLContextProfile.CoreProfile)
     format.setDepthBufferSize(24)
     format.setStencilBufferSize(8)
     format.setAlphaBufferSize(8)
+    return format
+
+
+def configure_opengl():
+    """Request desktop GL compute support before the top-level Qt window exists."""
+    format = QtGui.QSurfaceFormat.defaultFormat()
+    required = _opengl_format("gpu")
+    if (format.majorVersion(), format.minorVersion()) > OPENGL_VERSIONS["gpu"]:
+        required.setVersion(format.majorVersion(), format.minorVersion())
+    QtGui.QSurfaceFormat.setDefaultFormat(required)
+
+
+def _probe_opengl(renderer):
+    """Check the native driver before constructing a VTK viewport."""
+    format = _opengl_format(renderer)
     QtGui.QSurfaceFormat.setDefaultFormat(format)
+    context = QtGui.QOpenGLContext()
+    context.setFormat(format)
+    if not context.create():
+        raise RuntimeError("Qt could not create a desktop OpenGL context.")
+    actual = context.format()
+    reported = (actual.majorVersion(), actual.minorVersion())
+    LOG.info("Qt created OpenGL %s.%s (%s)", *reported, actual.profile().name)
+    if context.isOpenGLES() or reported < OPENGL_VERSIONS[renderer]:
+        api = "OpenGL ES" if context.isOpenGLES() else "OpenGL"
+        raise RuntimeError(f"The graphics driver reported {api} {reported[0]}.{reported[1]}.")
+    surface = QtGui.QOffscreenSurface()
+    surface.setFormat(actual)
+    surface.create()
+    if not surface.isValid() or not context.makeCurrent(surface):
+        raise RuntimeError("Qt could not activate the desktop OpenGL context.")
+    try:
+        functions = context.functions()
+        LOG.info("OpenGL vendor: %s; renderer: %s; version: %s",
+                 functions.glGetString(GL_VENDOR), functions.glGetString(GL_RENDERER), functions.glGetString(GL_VERSION))
+    finally:
+        context.doneCurrent()
 
 
 class StatusLabel(QtWidgets.QLabel):
@@ -207,7 +247,8 @@ class DesktopWindow(QtWidgets.QMainWindow):
         self._action(help_menu,"controls","Controls",self.show_controls,"F1")
         self._action(help_menu,"about","About",lambda:QtWidgets.QMessageBox.about(self,
             "Gaussian Paintbrush","Surface-Aligned Gaussian Paintbrush\nCOMP 5115 Geometry Processing\n"
-            "Surface geometry demonstration with curvature-adaptive Gaussian primitives."))
+            "Surface geometry demonstration with curvature-adaptive Gaussian primitives.\n\n"
+            "Uses Qt and PySide6 under the GNU LGPL version 3. See Third-Party Notices.txt in the Windows bundle."))
         toolbar = self.addToolBar("Project and painting")
         toolbar.setMovable(False)
         toolbar.setToolButtonStyle(QtCore.Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
@@ -565,10 +606,70 @@ class DesktopWindow(QtWidgets.QMainWindow):
         event.accept()
 
 
-def run_desktop(args):
+def _startup_window(renderer):
+    _probe_opengl(renderer)
+    window = DesktopWindow(renderer_backend=renderer)
+    try:
+        window.show()
+        QtWidgets.QApplication.processEvents(QtCore.QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
+        if not window.viewport.isValid() or window._last_render_ms is None:
+            raise RuntimeError("The OpenGL viewport could not render its first frame.")
+        if renderer == "gpu":
+            try:
+                window.controller.gaussian_renderer.validate_context()
+            except Exception as error:
+                raise RuntimeError(f"The GPU Gaussian renderer could not initialize: {error}") from error
+    except Exception:
+        window.close()
+        raise
+    return window
+
+
+def _select_renderer(renderer, log_path):
+    while True:
+        try:
+            return _startup_window(renderer)
+        except RuntimeError as error:
+            LOG.exception("Could not start the %s renderer", renderer)
+            major, minor = OPENGL_VERSIONS[renderer]
+            message = f"The {renderer} renderer needs desktop OpenGL {major}.{minor} or later.\n\n{error}"
+            if log_path:
+                message += f"\n\nStartup log: {log_path}"
+            if renderer == "legacy":
+                QtWidgets.QMessageBox.critical(None, "Graphics initialization failed", message)
+                return None
+            dialog = QtWidgets.QMessageBox(QtWidgets.QMessageBox.Icon.Warning,
+                                           "GPU renderer unavailable", message,
+                                           QtWidgets.QMessageBox.StandardButton.Cancel)
+            legacy = dialog.addButton("Launch legacy renderer", QtWidgets.QMessageBox.ButtonRole.AcceptRole)
+            dialog.exec()
+            if dialog.clickedButton() is not legacy:
+                return None
+            renderer = "legacy"
+
+
+def run_desktop(args, *, log_path=None):
     application = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv[:1])
     application.setStyle("Fusion")
-    window = DesktopWindow(renderer_backend=args.renderer)
+    LOG.info("Qt %s, platform %s, plugins %s", QtCore.qVersion(), application.platformName(),
+             QtCore.QLibraryInfo.path(QtCore.QLibraryInfo.LibraryPath.PluginsPath))
+    if log_path:
+        from vtkmodules.vtkCommonCore import vtkFileOutputWindow, vtkOutputWindow
+
+        vtk_log = vtkFileOutputWindow()
+        vtk_log.SetFileName(str(log_path.with_suffix(".vtk.log")))
+        vtk_log.FlushOn()
+        vtkOutputWindow.SetInstance(vtk_log)
+    # Closing a failed GPU viewport must not quit the event loop for a legacy retry.
+    quit_on_close = application.quitOnLastWindowClosed()
+    application.setQuitOnLastWindowClosed(False)
+    try:
+        window = _select_renderer(args.renderer, log_path)
+    finally:
+        application.setQuitOnLastWindowClosed(quit_on_close)
+    if window is None:
+        return 1
+    LOG.info("Desktop ready with %s renderer", window.controller.renderer_backend)
     if args.mesh is not None:
         with window.busy("Loading mesh and precomputing curvature…"):
             if not window.controller.import_mesh(args.mesh): window.error(window.controller.status_message)
@@ -576,5 +677,4 @@ def run_desktop(args):
         window.open_path(args.project)
     elif args.shape != "sphere":
         window.choose_shape(args.shape)
-    window.show()
-    application.exec()
+    return application.exec()

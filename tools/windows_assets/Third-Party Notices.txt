@@ -1,0 +1,27 @@
+GaussianPaintbrush uses Qt, PySide6 (Qt for Python), and Shiboken6 under the
+GNU Lesser General Public License version 3. See the LGPL and GPL texts under
+_internal\licenses. PySide6_Essentials and Shiboken6 wheel metadata contains the
+copyright, provenance and software bill of materials for the wheel components.
+
+The Qt libraries are dynamically linked. To use an interface-compatible
+locally built Qt, close the app, copy the extracted folder, and replace the
+matching Qt6*.dll files in _internal\PySide6 and matching DLLs under its
+plugins folder as a set. The DLLs and replacement plugins must use the same
+x64 architecture, Qt ABI, and release configuration. For compatible PySide6
+and Shiboken6 builds, replace their corresponding .pyd and DLL files in the
+same way. These libraries may be modified and reverse engineered for debugging
+the modifications as permitted by the LGPL.
+
+Matching upstream sources are identified by the Qt and PySide6 wheel versions
+in the adjacent _internal\*.dist-info\METADATA files or in the startup log.
+Qt source releases: https://download.qt.io/official_releases/qt/
+Qt for Python source (PySide6 and Shiboken6):
+https://download.qt.io/official_releases/QtForPython/pyside6/
+
+CPython, PyOpenGL and the PyInstaller bootloader have notices in
+_internal\licenses. NumPy, VTK, PyVista, PyVistaQt, QtPy and the other bundled
+Python dependencies retain their wheel license files in _internal\*.dist-info.
+Qt Base and VTK also include upstream notices for their embedded dependencies
+in _internal\licenses.
+The Microsoft Visual C++ runtime files used by the native dependencies are
+distributed application-locally from the upstream Windows wheels.

@@ -42,6 +42,79 @@ The original picking, procedural sphere/torus, local mesh import, continuous
 painting, camera controls, visibility modes, reversible orientation display,
 inspection markers and single batched Gaussian actor remain available.
 
+## Portable Windows x64 app
+
+Extract `GaussianPaintbrush-Windows-x64.zip` with **Extract All**, open the
+extracted folder, and double-click **GaussianPaintbrush.exe**. Keep `_internal`
+beside the executable. The package carries its own Python and native libraries.
+It uses the installed Windows graphics driver and runs under a standard user
+account, with local mesh and project files. It requires no network connection at
+launch or during the desktop workflows.
+
+The default renderer requires desktop OpenGL 4.3. If startup detects a graphics
+problem, choose **Launch legacy renderer** to retry with the OpenGL 3.2 renderer.
+You can also select it directly. The existing launch arguments work from PowerShell:
+
+```powershell
+.\GaussianPaintbrush.exe --renderer legacy
+.\GaussianPaintbrush.exe --shape torus
+.\GaussianPaintbrush.exe --mesh "C:\path\to\mesh.obj"
+.\GaussianPaintbrush.exe --project "C:\path\to\painting.gpaint"
+.\GaussianPaintbrush.exe --help
+```
+
+Startup and crash logs are in `%LOCALAPPDATA%\GaussianPaintbrush\Logs`, with
+`%TEMP%\GaussianPaintbrush\Logs` as a fallback. Each run writes a separate session
+log with application and dependency versions, the Qt platform, the detected
+OpenGL driver, and any Python or native crash traceback captured after startup.
+VTK messages go to a matching `.vtk.log` when emitted. Include those files when
+reporting startup or rendering problems.
+
+### Build and verify the archive
+
+On Windows x64, use Python 3.12 x64 and uv in the existing repository environment:
+
+```powershell
+.\tools\build_windows.ps1
+```
+
+The script uses the locked `packaging` dependency group, runs PyInstaller in
+one-directory mode, and creates `dist\GaussianPaintbrush-Windows-x64.zip`. It
+prints the SHA-256 hash. PyInstaller's analysis and warnings are under
+`build\pyinstaller`. Extract the ZIP to run the finished build. The
+[PyInstaller spec](tools/GaussianPaintbrush.spec) retains the import readers,
+Qt plugins, native libraries, metadata and app resources. GPU shaders are
+embedded Python strings. Mesh, project and export paths work relative to the
+launch directory and can also be absolute. Runtime logs go to the user profile.
+
+For graphical release verification, run the smoke script from an interactive
+Windows desktop with a visible, unobstructed test window. It extracts a fresh
+copy, starts it with a minimal system PATH and a different working directory,
+exercises the real Qt controls and file dialogs, and leaves screenshots, saved
+files and logs under `.test-tmp\windows-smoke`.
+
+```powershell
+.\tools\smoke_windows.ps1
+uv run python -m pytest tests/test_windows_packaging.py
+```
+
+The extracted archive passed the smoke test on Windows 10 x64 with an NVIDIA
+RTX 4060 Ti and a standard-integrity Windows token. The executable loaded Python,
+Qt and Visual C++ from the archive. The test rendered and painted a GPU sphere
+with all four strategies and a legacy torus, imported an OBJ, saved native and
+legacy projects, and reloaded the native project with a byte-identical Gaussian
+export. Both renderers exited normally. The `--mesh` and `--project` launch paths
+also passed. The full regression suite passed all 304 tests.
+
+Clean-machine compatibility still requires a separate check on a freshly
+installed Windows x64 machine with a suitable OpenGL driver. Copy the ZIP and
+`tools\smoke_windows.ps1` to that machine. In an interactive PowerShell session
+under a standard account with the network disconnected, run
+`.\smoke_windows.ps1 -Archive .\GaussianPaintbrush-Windows-x64.zip -OutputDirectory .\smoke-results`.
+The archive includes third-party notices and Qt library replacement instructions.
+For public distribution under LGPL, arrange access to the corresponding source
+for the bundled Qt libraries alongside the binary release. [Qt's LGPL guidance](https://www.qt.io/development/open-source-lgpl-obligations)
+
 ## Installation, launch and tests
 
 Use Python 3.12 and uv from this repository, without another virtual environment:
@@ -61,7 +134,8 @@ meshes require no downloads. OBJ, PLY, STL and VTP import have automated coverag
 other PyVista polygonal formats may work. Volumes and multiblock scenes are rejected.
 
 Authoritative dependencies are [pyproject.toml](pyproject.toml) and [uv.lock](uv.lock):
-NumPy, PyVista, VTK, PySide6 and PyVistaQt; pytest is a development dependency.
+NumPy, PyVista, VTK, PySide6 and PyVistaQt. Pytest is a development dependency,
+and PyInstaller is in the dedicated `packaging` group.
 PySide6 supplies conventional desktop controls/file dialogs and PyVistaQt embeds
 the existing VTK renderer. No browser interface or backend service is used. Use
 `uv add` for dependency changes.

@@ -1,0 +1,19 @@
+GaussianPaintbrush for Windows x64
+
+1. Right-click GaussianPaintbrush-Windows-x64.zip and choose Extract All.
+2. Open the extracted GaussianPaintbrush folder.
+3. Double-click GaussianPaintbrush.exe. Keep the _internal folder beside it.
+
+Use a 64-bit Windows PC with a desktop OpenGL graphics driver. The default
+renderer needs OpenGL 4.3. If the graphics check fails, choose Launch legacy
+renderer in the dialog to try the OpenGL 3.2 renderer. To start it directly,
+run GaussianPaintbrush.exe --renderer legacy from Command Prompt in this folder.
+
+The app runs from any folder you can read and saves projects wherever you
+choose. To find diagnostics, paste %LOCALAPPDATA%\GaussianPaintbrush\Logs into
+the File Explorer address bar. If that location is unwritable, try
+%TEMP%\GaussianPaintbrush\Logs. When reporting a crash, attach the newest
+session log and its matching .vtk.log file if one was created.
+
+Press F1 in the app for the painting and camera controls. See Third-Party
+Notices.txt for bundled software and license information.

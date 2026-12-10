@@ -436,6 +436,15 @@ class GpuGaussianRenderer:
             self._ensure_resources()
             self._upload()
 
+    def validate_context(self):
+        """Check the realized viewport and compile its shaders before loading user work."""
+        self._check_thread()
+        self.plotter.render_window.MakeCurrent()
+        if not self.plotter.render_window.IsCurrent():
+            raise RuntimeError("A realized VTK OpenGL context is required.")
+        with saved_gl_state():
+            self._ensure_resources()
+
     def _ensure_resources(self):
         context = current_context_token()
         if not context or not GL.glGetString(GL.GL_VERSION):
